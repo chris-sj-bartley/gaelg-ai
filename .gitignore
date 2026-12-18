@@ -9,7 +9,11 @@ backend/outputs/
 *.wav
 *.pem
 *.key
-docs/
+docs/*
+!docs/agents/
+!docs/agents/**
+!docs/adr/
+!docs/adr/**
 issues/
 .env
 .vscode/
