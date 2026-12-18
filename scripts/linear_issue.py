@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Create a Linear issue on the CHR board from ops scripts (stdlib only, no jq).
 
-Used by health-watch.sh (incident escalation) and housekeeping.sh (dep-bump
-reports). Labels that don't exist yet are created on first use. Issues land in
-the team's default (triage/backlog) state — a human moves them to Todo, which
-is what symphony polls, so nothing runs unreviewed.
+Used by health-watch.sh for incident escalation. Labels that don't exist yet
+are created on first use. Issues land in the team's default (triage/backlog)
+state — a human moves them to Todo, which is what symphony polls, so nothing
+runs unreviewed.
 
 Usage:
   linear_issue.py --title "..." --labels incident,agent-ready \

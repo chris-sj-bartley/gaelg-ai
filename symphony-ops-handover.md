@@ -181,15 +181,15 @@ Two cron entries running as `acp24csb` (add to crontab):
 # Health watcher — every 5 min
 */5 * * * * /exp/exp1/acp24csb/web_platform/scripts/health-watch.sh
 
-# Weekly housekeeping — dep scan + disk/GPU report
+# Weekly housekeeping — disk/GPU report + stale tmp cleanup
 0 9 * * 1 /exp/exp1/acp24csb/web_platform/scripts/housekeeping.sh
 ```
 
-Scripts to write:
+Scripts:
 - `scripts/health-watch.sh` — curl prod `/health`; on failure create Linear issue
   labelled `incident` + `agent-ready`
-- `scripts/housekeeping.sh` — `pip list --outdated`, disk/GPU summary, post to
-  Linear as a dep-bump issue if packages are stale
+- `scripts/housekeeping.sh` — report disk/GPU state and remove `tmp*/` directories
+  older than seven days
 
 ---
 

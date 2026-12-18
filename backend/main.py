@@ -551,7 +551,7 @@ def synthesize_text(text: str, output_path: str, speed: float = 1.0):
         ).astype(np.int16)
 
     wav_write(output_path, 22050, audio)
-    logger.info(f"Synthesised: '{text[:60]}' → {output_path}")
+    logger.info(f"Synthesised: {len(text)} chars → {output_path}")
     record_request("tts")
 
 
@@ -611,7 +611,7 @@ def transcribe_audio(audio_path: str) -> str:
         )
 
     transcript = whisper_processor.tokenizer.decode(ids[0], skip_special_tokens=True).strip()
-    logger.info(f"Transcribed: '{transcript[:60]}'")
+    logger.info(f"Transcribed: {len(transcript)} chars")
     record_request("asr")
     return transcript
 
@@ -645,7 +645,7 @@ def transcribe_audio_en(audio_path: str) -> str:
         )
 
     transcript = whisper_en_processor.tokenizer.decode(ids[0], skip_special_tokens=True).strip()
-    logger.info(f"Transcribed (EN): '{transcript[:60]}'")
+    logger.info(f"Transcribed (EN): {len(transcript)} chars")
     record_request("asr")
     return transcript
 
@@ -671,7 +671,7 @@ def translate_text(direction: str, text: str) -> str:
         )
 
     translation = tokenizer.decode(output_ids[0], skip_special_tokens=True).strip()
-    logger.info(f"Translated ({direction}): '{text[:40]}' → '{translation[:40]}'")
+    logger.info(f"Translated ({direction}): {len(text)} chars → {len(translation)} chars")
     record_request("mt")
     return translation
 
@@ -1380,7 +1380,7 @@ async def timestamp_submit(
     }
     asyncio.create_task(_process_timestamp_job(
         job_id, audio_path, transcript_path, outdir, INTERNAL_STEM, mode, ",".join(fmt_list), nj))
-    logger.info(f"[timestamp {job_id}] queued ({audio.filename}, {written/1e6:.1f} MB, "
+    logger.info(f"[timestamp {job_id}] queued ({written/1e6:.1f} MB, "
                 f"{'%.0fs' % duration if duration else 'unknown dur'}, nj={nj})")
 
     return {"job_id": job_id, "status": "queued", "queue_position": _active_jobs_before(job_id)}
