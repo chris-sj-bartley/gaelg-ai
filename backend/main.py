@@ -21,7 +21,7 @@ import logging
 import logging.handlers
 import subprocess
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import List, Optional
 import torch
 
@@ -1500,6 +1500,6 @@ async def feedback(req: FeedbackRequest, request: Request):
     except asyncio.TimeoutError:
         logger.exception("Feedback email timeout")
         raise HTTPException(status_code=504, detail="Could not send feedback right now — please try again later.")
-    except Exception as e:
+    except Exception:
         logger.exception("Feedback email failed")
         raise HTTPException(status_code=500, detail="Could not send feedback right now — please try again later.")
