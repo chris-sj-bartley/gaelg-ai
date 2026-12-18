@@ -8,7 +8,7 @@ A web platform for Manx Gaelic (Gaelg) language technology, providing speech syn
 
 ## Features
 
-- **TTS — Text-to-Speech**: Synthesises Manx Gaelic text to speech using Grad-TTS (graphemic) + HiFi-GAN vocoder. All output is passed through voice conversion for speaker anonymisation.
+- **TTS — Text-to-Speech**: Synthesises Manx text with Orry v2 (Normaliser + Matcha-TTS + Vocos) on CPU. English spans use the legacy converted voice; v1 remains available as an API fallback.
 - **ASR — Automatic Speech Recognition**: Transcribes spoken Manx Gaelic using a fine-tuned Whisper large-v3 model.
 - **MT — Machine Translation**: Translates between Manx Gaelic and English using NLLB-200 distilled 600M (both directions).
 - **VC — Voice Conversion**: kNN-VC (WavLM-Large + HiFi-GAN) applied to all TTS output for privacy protection.
@@ -17,7 +17,8 @@ A web platform for Manx Gaelic (Gaelg) language technology, providing speech syn
 
 | Component | Model | Device |
 |---|---|---|
-| TTS | Grad-TTS (graphemic) + HiFi-GAN | cuda:0 |
+| TTS (primary) | Orry v2: Matcha-TTS + Vocos ONNX | CPU |
+| TTS (fallback) | Grad-TTS (graphemic) + HiFi-GAN + kNN-VC | cuda:0 |
 | ASR | Whisper large-v3 (fine-tuned) | cuda:1 |
 | MT | NLLB-200 distilled 600M | cuda:0 |
 | VC | kNN-VC (WavLM-Large + HiFi-GAN) | cuda:0 |
@@ -68,5 +69,5 @@ loginctl enable-linger
 
 ## Notes
 
-- Voice conversion is mandatory for all TTS requests — the original Grad-TTS voice is never returned to protect the privacy of the speaker whose voice the model resembles.
+- Orry v2 speaks Manx directly and does not use voice conversion. The v1 fallback and legacy English spans still require kNN-VC conversion.
 - The `frontend/` directory contains a reference copy of the UI for transparency. The canonical live version is deployed on a separate public-facing server and may differ from this copy.

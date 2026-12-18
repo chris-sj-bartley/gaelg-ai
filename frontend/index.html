@@ -427,16 +427,7 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
       <div class="section-intro"><h2 data-i18n="sec.speak.h2">Text to Speech</h2><p data-i18n="sec.speak.p">Type or paste Manx text and listen to it spoken aloud. Due to compute constraints, text is limited to <strong>500 characters</strong>.</p></div>
       <div class="card card-speak">
         <div class="voice-select">
-          <div class="voice-label" data-i18n="card.voice">Choose a voice</div>
-          <div class="voice-row">
-            <span class="voice-field-label" data-i18n="lbl.gender">Gender</span>
-            <div class="voice-control">
-              <div class="gender-toggle">
-                <button class="gender-btn active" id="genderFemale" data-gender="female"><span class="gender-sym">♀</span><span>Female</span></button>
-                <button class="gender-btn" id="genderMale" data-gender="male"><span class="gender-sym">♂</span><span>Male</span></button>
-              </div>
-            </div>
-          </div>
+          <div class="voice-label" data-i18n="card.voice">Orry · Manx male voice</div>
           <div class="voice-row">
             <span class="voice-field-label" data-i18n="lbl.speed">Speed</span>
             <div class="voice-control voice-control-pad">
@@ -765,8 +756,7 @@ const T = {
     'sec.translate.p':    'Translate between Manx and English. Due to compute constraints, text is limited to <strong>500 characters</strong>.',
     'sec.about.h2':       'Home',
     'card.speak':         'Enter Manx text',
-    'card.voice':         'Choose a voice',
-    'lbl.gender':         'Gender',
+    'card.voice':         'Orry · Manx male voice',
     'lbl.speed':          'Speed',
     'placeholder.speak':  "Enter Manx text to synthesise\u2026",
     'btn.synth':          'Synthesise',
@@ -1188,15 +1178,6 @@ translateInputEl.addEventListener('input',()=>{
   translateCharCount.classList.toggle('warn',n>MAX_CHARS*0.9);
 });
 
-let selectedGender = 'female';
-document.querySelectorAll('.gender-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.gender-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    selectedGender = btn.dataset.gender;
-  });
-});
-
 const speedSlider=document.getElementById('speedSlider'), speedVal=document.getElementById('speedVal');
 if(speedSlider) speedSlider.addEventListener('input',()=>{ speedVal.textContent=speedSlider.value+'%'; });
 
@@ -1208,7 +1189,7 @@ synthBtn.addEventListener('click', async () => {
   await withSpin(async () => {
     try {
       const speed = speedSlider ? (+speedSlider.value)/100 : 1.0;
-      const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, gender: selectedGender, speed})});
+      const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, engine:'orry', speed})});
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Synthesis failed.');
       showAudio(data.audio_url, data.filename);
@@ -1479,7 +1460,7 @@ document.getElementById('translateSpeakBtn').addEventListener('click', async () 
   if (!text) return;
   spkBtn.style.opacity='0.4'; spkBtn.disabled = true;
   try {
-    const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, gender: 'female'})});
+    const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, engine:'orry'})});
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Synthesis failed.');
     new Audio(`${API_BASE}${data.audio_url}`).play();
