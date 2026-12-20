@@ -125,7 +125,7 @@ html.hero-transition-enabled #splashHero{transition:opacity 0.55s cubic-bezier(0
   .hero-tool:nth-child(n+3){border-top:1px solid rgba(255,255,255,0.14);}
 }
 @media(max-width:520px){
-  .hero{gap:clamp(1.75rem,6vh,3rem);padding:calc(64px + var(--maintenance-height,0px) + 2.5rem) 1.25rem 1.25rem;}
+  .hero{justify-content:flex-start;gap:clamp(1.75rem,6vh,3rem);padding:calc(64px + var(--maintenance-height,0px) + 10vh) 1.25rem 1.25rem;}
   .hero h1{font-size:clamp(2.3rem,11vw,2.9rem);}
   .hero-lede{font-size:0.98rem;}
   .hero-tool{padding:0.85rem 0.9rem;column-gap:0.65rem;}
