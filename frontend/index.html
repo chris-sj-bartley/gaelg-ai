@@ -176,7 +176,6 @@ body.at-home{overflow:hidden;}
   top:calc(50vh - 94px);
 }
 .flank-trisk{width:80px;height:80px;color:var(--accent);opacity:0.13;transition:opacity 0.3s ease;transform:scaleX(-1) rotate(5deg);}
-.flank-trisk.spinning{animation:spinFull 0.65s linear infinite;opacity:0.45;}
 .page-body{flex:1;min-width:0;max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:2rem;}
 
 .tab-panel{display:none;flex-direction:column;gap:2rem;}
@@ -195,10 +194,6 @@ body.at-home{overflow:hidden;}
 .card-listen{background:linear-gradient(135deg,var(--orange-pale) 0%,#fff 60%);border-color:var(--orange-rule);}
 .card-translate{background:linear-gradient(135deg,var(--orange-pale) 0%,#fff 60%);border-color:var(--orange-rule);}
 .card-feedback{background:linear-gradient(135deg,var(--orange-pale) 0%,#fff 60%);border-color:var(--orange-rule);}
-.card-label{font-family:var(--mono);font-size:0.63rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--orange-mid);margin-bottom:0.9rem;display:flex;align-items:center;gap:0.5rem;}
-.card-label::after{content:'';flex:1;height:1px;background:var(--orange-rule);}
-.card-listen .card-label{color:var(--orange-mid);}.card-listen .card-label::after{background:var(--orange-rule);}
-.card-translate .card-label{color:var(--orange-mid);}.card-translate .card-label::after{background:var(--orange-rule);}
 
 textarea{width:100%;min-height:130px;resize:vertical;font-family:var(--sans);font-size:1rem;font-weight:300;line-height:1.65;color:var(--ink);background:rgba(255,244,236,0.5);border:1.5px solid var(--orange-rule);border-radius:var(--r-sm);padding:0.875rem 1rem;outline:none;transition:border-color var(--transition),box-shadow var(--transition);}
 textarea:focus{border-color:var(--orange-mid);box-shadow:0 0 0 3px rgba(196,94,26,0.1);}
@@ -211,12 +206,6 @@ textarea::placeholder{color:#b0a090;}
 .voice-row+.voice-row{border-top:1.5px solid var(--orange-rule);}
 .voice-field-label{font-family:var(--mono);font-size:0.78rem;letter-spacing:0.14em;text-transform:uppercase;color:#8a6040;align-self:center;padding:0 1rem;flex-shrink:0;min-width:6rem;}
 .voice-control{flex:1;display:flex;border-left:1.5px solid var(--orange-rule);}
-.gender-toggle{display:flex;flex:1;}
-.gender-btn{font-family:var(--mono);font-size:0.78rem;letter-spacing:0.08em;text-transform:uppercase;background:#fff;color:var(--orange-mid);border:none;padding:0.6em 1.25em;cursor:pointer;transition:background 0.15s,color 0.15s;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:0.45em;}
-.gender-btn:not(:last-child){border-right:1.5px solid var(--orange-rule);}
-.gender-btn.active{background:var(--orange-mid);color:#fff;}
-.gender-btn:not(.active):hover{background:var(--orange-pale);}
-.gender-sym{font-size:1.25em;line-height:1;}
 .voice-control-pad{align-items:center;gap:0.75rem;padding:0.65rem 1rem;}
 .speed-slider{flex:1;accent-color:var(--orange-mid);min-width:0;cursor:pointer;}
 .speed-val{font-family:var(--mono);font-size:0.78rem;color:var(--orange-mid);min-width:3.2ch;text-align:right;}
@@ -233,14 +222,7 @@ textarea::placeholder{color:#b0a090;}
 .copy-btn.copied{background:var(--accent-lit);border-color:var(--accent-lit);color:#fff;}
 .btn-row{display:flex;justify-content:flex-end;margin-top:1.25rem;gap:0.75rem;align-items:center;}
 
-.upload-zone{border:2px dashed var(--orange-rule);border-radius:var(--r-sm);padding:2.5rem 1.5rem;text-align:center;background:rgba(255,244,236,0.4);cursor:pointer;transition:border-color var(--transition),background var(--transition);}
-.upload-zone:hover{border-color:var(--orange-mid);background:rgba(255,244,236,0.7);}
-.upload-zone .uz-icon{font-size:2rem;margin-bottom:0.6rem;}
-.upload-zone p{font-size:0.9rem;font-weight:300;color:#8a6040;}
-.upload-zone span{font-family:var(--mono);font-size:0.65rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--orange-mid);}
 
-.lang-row{display:flex;align-items:center;gap:0.75rem;margin-bottom:1rem;}
-.lang-sel{font-family:var(--mono);font-size:0.72rem;color:var(--accent);background:#fff;border:1.5px solid var(--rule);border-radius:var(--r-sm);padding:0.45em 0.75em;cursor:pointer;outline:none;}
 .lang-swap{font-size:0.9rem;color:var(--orange-mid);background:none;border:none;cursor:pointer;padding:0.2em 0.4em;border-radius:4px;transition:background var(--transition);}
 .lang-swap:hover{background:var(--orange-pale);}
 .translate-grid{display:grid;grid-template-columns:1fr auto 1fr;gap:1rem;align-items:start;}
@@ -259,10 +241,7 @@ button.action-btn .spinner{display:none;width:13px;height:13px;border:2px solid 
 button.action-btn.loading .spinner{display:inline-block;}
 button.action-btn.loading .btn-label::before{content:attr(data-loading)!important;}
 button.action-btn:not(.loading) .btn-label::before{content:attr(data-label)!important;}
-.btn-green{background:var(--accent);box-shadow:0 2px 10px rgba(26,58,42,0.3);}.btn-green:hover{background:var(--accent-mid);}
 .btn-orange{background:var(--orange-mid);box-shadow:0 2px 10px rgba(196,94,26,0.3);}.btn-orange:hover{background:#a04a10;}
-.btn-purple{background:var(--purple-mid);box-shadow:0 2px 10px rgba(107,63,160,0.3);}.btn-purple:hover{background:#5a2e8a;}
-.lang-display{font-family:var(--mono);font-size:0.72rem;color:var(--accent);background:#fff;border:1.5px solid var(--rule);border-radius:var(--r-sm);padding:0.45em 0.75em;flex:1;text-align:center;display:flex;align-items:center;justify-content:center;}
 .lang-swap{background:#fff;border:1.5px solid var(--rule);border-radius:var(--r-sm);padding:0.45em 0.75em;cursor:pointer;font-size:1rem;line-height:1;color:var(--accent);}
 #translateMicBtn.recording{background:#c0392b!important;border-color:#c0392b!important;color:#fff!important;}
 
@@ -271,15 +250,8 @@ button.action-btn:not(.loading) .btn-label::before{content:attr(data-label)!impo
 .result-card:focus{outline:none;}
 .result-card.error{border-color:#d4a0a0;background:#fff5f5;}
 .error-msg{font-size:0.9rem;color:var(--warn);display:flex;align-items:center;gap:0.5em;}
-.coming-soon-note{text-align:center;padding:1.5rem 1rem;}
-.coming-soon-note .cs-label{font-family:var(--mono);font-size:0.63rem;letter-spacing:0.18em;text-transform:uppercase;color:#a09585;margin-bottom:0.5rem;}
-.coming-soon-note p{font-size:0.9rem;font-weight:300;color:#8a7a6a;}
 
 .waveform-wrap{margin:1rem 0;background:var(--orange-pale);border:1px solid var(--orange-rule);border-radius:var(--r-sm);padding:0.75rem 1rem;display:flex;align-items:center;gap:1rem;}
-.wave-bars{display:flex;align-items:center;gap:3px;height:36px;flex:1;}
-.wave-bars span{display:block;width:3px;background:var(--orange-mid);border-radius:2px;opacity:0.55;}
-.wave-bars.playing span{animation:wavePulse 0.8s ease-in-out infinite alternate;}
-.wave-bars span:nth-child(1){animation-delay:0.0s}.wave-bars span:nth-child(2){animation-delay:0.07s}.wave-bars span:nth-child(3){animation-delay:0.14s}.wave-bars span:nth-child(4){animation-delay:0.21s}.wave-bars span:nth-child(5){animation-delay:0.28s}.wave-bars span:nth-child(6){animation-delay:0.21s}.wave-bars span:nth-child(7){animation-delay:0.14s}.wave-bars span:nth-child(8){animation-delay:0.07s}.wave-bars span:nth-child(9){animation-delay:0.0s}.wave-bars span:nth-child(10){animation-delay:0.07s}.wave-bars span:nth-child(11){animation-delay:0.14s}.wave-bars span:nth-child(12){animation-delay:0.21s}
 audio{width:100%;accent-color:var(--accent);margin-top:0.75rem;}
 .audio-actions{display:flex;align-items:center;justify-content:space-between;margin-top:1rem;flex-wrap:wrap;gap:0.75rem;}
 .audio-meta{font-family:var(--mono);font-size:0.67rem;color:#a09585;}
@@ -288,14 +260,6 @@ a.dl-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
 a.fb-link{font-family:var(--mono);font-size:0.65rem;letter-spacing:0.05em;color:#a09585;text-decoration:underline;text-underline-offset:2px;transition:color var(--transition);}
 a.fb-link:hover{color:var(--orange-mid);}
 
-.history-section{background:rgba(245,240,232,0.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(212,203,191,0.5);border-radius:var(--r);padding:1.25rem 1.5rem;}
-.history-section h2{font-family:var(--mono);font-size:0.63rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--accent-mid);margin-bottom:0.9rem;display:flex;align-items:center;gap:0.5rem;}
-.history-section h2::after{content:'';flex:1;height:1px;background:var(--rule);}
-.history-list{list-style:none;display:flex;flex-direction:column;gap:0.5rem;}
-.history-item{display:flex;align-items:center;gap:1rem;background:#fff;border:1px solid var(--rule);border-radius:var(--r-sm);padding:0.75rem 1rem;font-size:0.875rem;}
-.history-item .hi-text{flex:1;font-weight:300;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.history-item button.play-prev{font-family:var(--mono);font-size:0.6rem;letter-spacing:0.08em;text-transform:uppercase;background:none;border:1px solid var(--rule);border-radius:20px;color:var(--accent-mid);padding:0.3em 0.8em;cursor:pointer;flex-shrink:0;transition:background var(--transition),color var(--transition);}
-.history-item button.play-prev:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
 
 .about-profile{display:grid;grid-template-columns:250px 1fr;gap:2.5rem;background:linear-gradient(135deg,var(--orange-pale) 0%,#fff 60%);border:1.5px solid var(--orange-rule);border-radius:var(--r);padding:2.5rem;box-shadow:0 2px 16px rgba(0,0,0,0.05);align-items:start;}
 .about-photo{width:250px;height:250px;border-radius:var(--r);border:2px solid var(--orange-rule);overflow:hidden;flex-shrink:0;}
@@ -327,7 +291,6 @@ a.fb-link:hover{color:var(--orange-mid);}
 .blog-card:hover{box-shadow:0 6px 28px rgba(0,0,0,0.09);transform:translateY(-2px);}
 .blog-card-date{font-family:var(--mono);font-size:0.63rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--orange-mid);margin-bottom:0.5rem;}
 .blog-card-title{font-family:var(--serif);font-size:1.5rem;color:var(--accent);line-height:1.15;margin-bottom:0.5rem;}
-.blog-card-summary{font-size:0.95rem;font-weight:300;color:#6b5f52;line-height:1.6;}
 .blog-back{font-family:var(--mono);font-size:0.68rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--orange-mid);background:none;border:none;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:0.4em;margin-bottom:1.25rem;transition:color var(--transition);}
 .blog-back:hover{color:var(--accent);}
 .blog-post{background:#fff;border:1.5px solid var(--rule);border-radius:var(--r);padding:2.25rem 2.5rem;box-shadow:0 2px 16px rgba(0,0,0,0.05);}
@@ -363,8 +326,6 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
 @keyframes recPulse{0%,100%{opacity:1}50%{opacity:0.7}}
 @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @keyframes spin{to{transform:rotate(360deg)}}
-@keyframes spinFull{from{transform:scaleX(-1) rotate(5deg)}to{transform:scaleX(-1) rotate(365deg)}}
-@keyframes wavePulse{from{transform:scaleY(0.3);opacity:0.4}to{transform:scaleY(1);opacity:1}}
 
 @media(max-width:900px){.flank{display:none;}.content-wrap{padding:2rem 1.25rem 4rem;}}
 @media(max-width:640px){
@@ -774,7 +735,6 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
 </div>
 
 <footer><strong>Gaelg AI</strong> &middot; University of Sheffield &middot; Built with &hearts; for the Manx language &middot; <a href="/privacy.html">Privacy Policy</a></footer>
-<audio id="hiddenAudio" style="display:none"></audio>
 
 <script>
 const API_BASE='', MAX_CHARS=500;
@@ -834,13 +794,11 @@ const T = {
     'sec.translate.h2':   'Translation',
     'sec.translate.p':    'Translate between Manx and English. Due to compute constraints, text is limited to <strong>500 characters</strong>.',
     'sec.about.h2':       'Home',
-    'card.speak':         'Enter Manx text',
     'card.voice':         'Orry · Manx male voice',
     'lbl.speed':          'Speed',
     'placeholder.speak':  "Enter Manx text to synthesise\u2026",
     'btn.synth':          'Synthesise',
     'btn.synth.loading':  'Synthesising\u2026',
-    'history.h2':         'Recent',
     'card.upload':        'Upload Manx audio',
     'btn.transcribe':     'Transcribe',
     'btn.transcribe.loading': 'Transcribing\u2026',
@@ -851,19 +809,13 @@ const T = {
     'card.ts.transcript': 'Paste the transcript',
     'placeholder.ts':     'Paste the transcript of the recording here\u2026 (plain text; numbers written as words work best)',
     'lbl.ts.detail':      'Detail',
-    'opt.ts.both':        'Words & phrases',
     'opt.ts.word':        'Word-level',
     'opt.ts.phrase':      'Phrase-level',
     'btn.timestamp':      'Timestamp',
     'btn.timestamp.loading': 'Working\u2026',
     'lbl.ts.results':     'Timestamps',
     'card.record':        'Record your Manx',
-    'card.record.desc':   'Click to start recording from your microphone',
-    'btn.record':         '\u23fa  Start',
-    'btn.record.loading': '\u23f9  Stop',
     'lbl.transcription':  'Transcription',
-    'card.source':        'Source text',
-    'card.translation':   'Translation',
     'placeholder.translate': 'Enter text or record your voice to translate\u2026',
     'output.translate':   'Translation will appear here\u2026',
     'translate.disclaimer': 'This translation likely contains errors. To request an official translation, <a href="https://www.learnmanx.com/resources/translations/" target="_blank" rel="noopener" style="color:var(--orange-mid);text-decoration:underline;text-underline-offset:2px;">click here</a>.',
@@ -873,7 +825,6 @@ const T = {
     'js.lbl.error':       'Error',
     'js.download':        '\u2193 Download WAV',
     'js.feedback.link':   '\u270e Provide feedback',
-    'js.play':            '\u25b6 Play',
     'js.err.empty':       'Please enter some text first.',
     'js.err.transcribe':  'Transcription failed.',
     'js.err.translate':   'Translation failed.',
@@ -924,7 +875,6 @@ function setLang(lang) {
   let saved; try { saved = localStorage.getItem('gaelg-lang'); } catch(e) {}
   if (saved && T[saved]) setLang(saved);
 })();
-const triskLeft=document.getElementById('triskLeft'), triskRight=document.getElementById('triskRight');
 
 async function withSpin(fn) {
   return await fn();
@@ -1037,7 +987,7 @@ function goToContact() {
 // permissive CORS, so we fetch it directly, client-side — no proxy). We render
 // its items under #blog; #blog/<slug> shows a single post (slug derived from the
 // item URL). content_html is already rendered by Jekyll and injected into our
-// prose styling. (The old mini-Markdown parser below is now unused.)
+// prose styling.
 const blogListEl = document.getElementById('blogList');
 const blogPostEl = document.getElementById('blogPost');
 let blogIndexPromise = null;
@@ -1069,47 +1019,6 @@ function loadBlogIndex(){
     .catch(err=>{ blogIndexPromise = null; throw err; });   // clear cache so a later visit can retry
   return blogIndexPromise;
 }
-
-// Minimal Markdown → HTML. Input is HTML-escaped first, so posts can only
-// produce the subset of markup below — no raw HTML / script injection.
-function mdInline(s){
-  s = blogEsc(s);
-  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g,
-    (m,alt,url,title)=>`<img src="${url}" alt="${alt}"${title?` title="${title}"`:''}>`);
-  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (m,txt,url,title)=>{
-    const safe = /^(https?:|mailto:|\/|#)/i.test(url) ? url : '#';
-    const ext = /^https?:/i.test(safe) ? ' target="_blank" rel="noopener"' : '';
-    return `<a href="${safe}"${ext}${title?` title="${title}"`:''}>${txt}</a>`;
-  });
-  s = s.replace(/`([^`]+)`/g, (m,c)=>`<code>${c}</code>`);
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-  s = s.replace(/(^|[^*])\*(?!\s)([^*]+?)\*/g, '$1<em>$2</em>');
-  return s.replace(/\n/g, '<br>');
-}
-function mdToHtml(src){
-  src = String(src).replace(/\r\n?/g, '\n');
-  const code = [];
-  src = src.replace(/```[^\n]*\n([\s\S]*?)```/g, (m,c)=>` ${code.push(`<pre><code>${blogEsc(c.replace(/\n$/,''))}</code></pre>`)-1} `);
-  const L = src.split('\n'); let out = '', i = 0;
-  const isUL=s=>/^\s*[-*+]\s+/.test(s), isOL=s=>/^\s*\d+[.)]\s+/.test(s), isH=s=>/^#{1,6}\s+/.test(s),
-        isQ=s=>/^\s*>\s?/.test(s), isHR=s=>/^\s*([-*_])(\s*\1){2,}\s*$/.test(s), isTok=s=>/^ \d+ $/.test(s);
-  while(i < L.length){
-    const line = L[i];
-    if(/^\s*$/.test(line)){ i++; continue; }
-    if(isTok(line)){ out += code[+line.replace(/ /g,'')]; i++; continue; }
-    if(isH(line)){ const h=line.match(/^(#{1,6})\s+(.*)$/); out+=`<h${h[1].length}>${mdInline(h[2].trim())}</h${h[1].length}>`; i++; continue; }
-    if(isHR(line)){ out+='<hr>'; i++; continue; }
-    if(isQ(line)){ const b=[]; while(i<L.length&&isQ(L[i])){ b.push(L[i].replace(/^\s*>\s?/,'')); i++; } out+=`<blockquote>${mdToHtml(b.join('\n'))}</blockquote>`; continue; }
-    if(isUL(line)){ const it=[]; while(i<L.length&&isUL(L[i])){ it.push(L[i].replace(/^\s*[-*+]\s+/,'')); i++; } out+='<ul>'+it.map(x=>`<li>${mdInline(x)}</li>`).join('')+'</ul>'; continue; }
-    if(isOL(line)){ const it=[]; while(i<L.length&&isOL(L[i])){ it.push(L[i].replace(/^\s*\d+[.)]\s+/,'')); i++; } out+='<ol>'+it.map(x=>`<li>${mdInline(x)}</li>`).join('')+'</ol>'; continue; }
-    const b=[line]; i++;
-    while(i<L.length && !/^\s*$/.test(L[i]) && !isH(L[i]) && !isQ(L[i]) && !isUL(L[i]) && !isOL(L[i]) && !isHR(L[i]) && !isTok(L[i])){ b.push(L[i]); i++; }
-    out += `<p>${mdInline(b.join('\n').trim())}</p>`;
-  }
-  return out.replace(/ (\d+) /g, (m,x)=>(code[+x] ?? m));
-}
-function stripLeadingH1(md){ return String(md).replace(/^﻿?\s*#\s+.*(?:\r?\n|$)/, ''); }
 
 function renderBlogList(){
   blogPostEl.style.display = 'none';
@@ -1224,9 +1133,6 @@ routeFromHash();
 const textInput=document.getElementById('textInput'), charCount=document.getElementById('charCount');
 const synthBtn=document.getElementById('synthBtn'), resultCard=document.getElementById('resultCard');
 const resultLabel=document.getElementById('resultLabel'), resultBody=document.getElementById('resultBody');
-const histSec=document.getElementById('historySection'), histList=document.getElementById('historyList');
-const hiddenAudio=document.getElementById('hiddenAudio');
-const WAVE_HEIGHTS=[18,28,36,22,32,36,28,14,28,36,22,18];
 
 textInput.addEventListener('input',()=>{
   const n=textInput.value.length;
@@ -1311,15 +1217,6 @@ function revealResult(el) {
   });
 }
 function flashErr(msg) { showError(msg); resultCard.style.display='block'; }
-
-const history=[];
-function addHistory(text,url,filename) { history.unshift({text,url:`${API_BASE}${url}`,filename}); if(history.length>8)history.pop(); renderHistory(); }
-function renderHistory() {
-  if(!history.length){histSec.style.display='none';return;}
-  histSec.style.display='block';
-  histList.innerHTML=history.map((item,i)=>`<li class="history-item"><span class="hi-text">${escHtml(item.text)}</span><button class="play-prev" data-idx="${i}">${t('js.play')}</button><a class="dl-btn" href="${item.url}" download="${item.filename}" style="text-decoration:none">↓</a></li>`).join('');
-  histList.querySelectorAll('.play-prev').forEach(b=>b.addEventListener('click',()=>{hiddenAudio.src=history[+b.dataset.idx].url;hiddenAudio.play();}));
-}
 
 // ── Listen: file input + drag-and-drop ────────────────────────────────
 let asrFile = null;

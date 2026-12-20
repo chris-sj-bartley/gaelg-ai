@@ -35,6 +35,16 @@ if [ -f "$LOG_FILE" ] && [ "$(wc -l < "$LOG_FILE")" -gt "$MAX_LOG_LINES" ]; then
     tail -n $((MAX_LOG_LINES / 2)) "$LOG_FILE" > "${LOG_FILE}.tmp" && mv "${LOG_FILE}.tmp" "$LOG_FILE"
 fi
 
+# A just-(re)started service is still loading its models (~40s) and won't answer
+# /health yet. Leave it alone for STARTUP_GRACE seconds rather than restarting it
+# mid-load — that turned every deploy into a double restart.
+STARTUP_GRACE=120
+STARTED=$(systemctl --user show manx-tts -p ActiveEnterTimestamp --value 2>/dev/null)
+if [ -n "$STARTED" ] && STARTED_S=$(date -d "$STARTED" +%s 2>/dev/null) \
+   && [ $(( $(date +%s) - STARTED_S )) -lt "$STARTUP_GRACE" ]; then
+    exit 0
+fi
+
 # Query the health endpoint (5 second timeout)
 RESPONSE=$(curl -s --max-time 5 "$HEALTH_URL" 2>/dev/null)
 EXIT_CODE=$?

@@ -23,6 +23,8 @@ import subprocess
 import time
 from datetime import datetime
 from typing import List, Optional
+
+from backend.health import health_report
 import torch
 
 # ---------------------------------------------------------------------------
@@ -835,7 +837,7 @@ async def startup():
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as _f:
             _tmp = _f.name
         try:
-            synthesize_text("Fastyr mie", _tmp)
+            synthesize_text("Fastyr mie", _tmp, record=False)
             logger.info("✓ TTS warm-up complete")
         except Exception:
             logger.warning("⚠️  TTS warm-up failed — first request may be slower")
@@ -906,8 +908,10 @@ class SynthesizeRequest(BaseModel):
 @app.get("/health")
 async def health_check():
     """Report server health and model availability."""
+    report = health_report(model_status, ORRY_TTS_ENABLED)
     return {
-        "status": "healthy" if all(v for k, v in model_status.items() if k != "tts") else "unhealthy",
+        "status": report["status"],
+        "required": report["required"],
         "models": model_status,
         "errors": model_errors if model_errors else None,
         # Non-gating: the timestamper is a subprocess tool, not a resident model,

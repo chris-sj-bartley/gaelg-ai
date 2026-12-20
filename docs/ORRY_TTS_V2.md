@@ -13,7 +13,7 @@
 
 ## Cassini validation
 
-The release manifest identifies version 0.2.0 and source commit `d2eef2c6dd5792644ce3bc7528e1a0b6207fd43a`; all 16 payload md5 values match. Both bundled Normaliser engines pass all 219 cases with `currentYear=2026`. The platform uses the symbol IDs from Orry's browser reference and does not need the Matcha Python package. ONNX Runtime 1.19.2 is installed in the service venv and pinned in both requirements files for Python 3.8.
+The release manifest identifies version 0.2.0 and source commit `d2eef2c6dd5792644ce3bc7528e1a0b6207fd43a`; all 16 payload md5 values match. Both bundled Normaliser engines pass all 219 cases with `currentYear=2026`. The platform uses the symbol IDs from Orry's browser reference and does not need the Matcha Python package. ONNX Runtime 1.19.2 is installed in the service venv and pinned in `requirements.txt` for Python 3.8.
 
 Direct CPU synthesis loaded the graph sessions in 2.56 s and returned first audio 2.99 s after process start. Three sample utterances produced 22.05 kHz audio, with warm RTFs of 0.18–0.24. Peak process RSS after both graphs were loaded and used was 381,216 KiB. This was a single-process measurement, not a concurrent ASR/MT load test. The Titan listening-reference directory was not present on this host, so subjective comparison against those wavs remains outstanding.
 
