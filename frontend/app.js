@@ -38,6 +38,40 @@ function recFile(rec, chunks){
   return new File([new Blob(chunks,{type:base})], 'recording.'+ext, {type:base});
 }
 
+function createMicrophoneRecorder(button, {onRecorded, onStatus, onError, onState, maxSeconds=30}) {
+  let recorder = null, chunks = [], timer = null;
+  function stop() { if (recorder?.state === 'recording') recorder.stop(); }
+  button.addEventListener('click', async () => {
+    if (recorder?.state === 'recording') { stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
+      chunks = [];
+      recorder = newRecorder(stream);
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onstop = async () => {
+        clearInterval(timer);
+        stream.getTracks().forEach(track => track.stop());
+        button.classList.remove('recording');
+        onState?.(false);
+        button.disabled = true;
+        try { await onRecorded(recFile(recorder, chunks)); }
+        catch (error) { onError(error); }
+        finally { button.disabled = false; }
+      };
+      recorder.start();
+      button.classList.add('recording');
+      onState?.(true);
+      let seconds = 0;
+      timer = setInterval(() => {
+        seconds++;
+        onStatus?.(seconds, maxSeconds);
+        if (seconds >= maxSeconds) stop();
+      }, 1000);
+    } catch (error) { onError(error); }
+  });
+  return { stop };
+}
+
 // ── i18n ──────────────────────────────────────────────────────────────
 let currentLang = 'en';
 
@@ -428,6 +462,16 @@ translateInputEl.addEventListener('input',()=>{
   translateCharCount.classList.toggle('warn',n>MAX_CHARS*0.9);
 });
 
+function showInlineToolError(element, message) {
+  element.textContent = `⚠ ${message}`;
+  element.style.color = 'var(--warn)';
+  element.style.fontStyle = 'normal';
+}
+function clearInlineToolError(element) {
+  element.style.color = '';
+  element.style.fontStyle = '';
+}
+
 const speedSlider=document.getElementById('speedSlider'), speedVal=document.getElementById('speedVal');
 if(speedSlider) speedSlider.addEventListener('input',()=>{ speedVal.textContent=speedSlider.value+'%'; });
 
@@ -486,7 +530,14 @@ function showAudio(url,filename) {
   revealResult(resultCard);
 }
 function hideResult() { resultCard.className='result-card'; resultCard.style.display='none'; }
-function showError(msg) { resultCard.className='result-card visible error'; resultCard.style.display=''; resultLabel.textContent=t('js.lbl.error'); resultBody.innerHTML=`<div class="error-msg">⚠ ${msg}</div>`; revealResult(resultCard); }
+function renderToolError(card, body, message, {html=false, label}={}) {
+  card.className='result-card visible error';
+  card.style.display='';
+  if (label) card.querySelector('.tr-title')?.replaceChildren(document.createTextNode(label));
+  body.innerHTML = html ? message : `<div class="error-msg">⚠ ${escHtml(String(message))}</div>`;
+  revealResult(card);
+}
+function showError(msg) { renderToolError(resultCard, resultBody, msg, {label:t('js.lbl.error')}); }
 
 // On short/wide viewports the result card renders below the fold and users miss
 // it — bring it into view and move focus there whenever output (or an error) lands.
@@ -515,9 +566,7 @@ function checkDurationAndSet(f, cb) {
     if (tmp.duration > 30) {
       // Show error in upload zone
       const rc = document.getElementById('transcribeResult'), rb = document.getElementById('transcribeBody');
-      rc.className='result-card visible error'; rc.style.display='';
-      rb.innerHTML='<div class="error-msg">⚠ Audio cannot be longer than 30 seconds (this file is ' + Math.round(tmp.duration) + 's).</div>';
-      revealResult(rc);
+      renderToolError(rc, rb, `Audio cannot be longer than 30 seconds (this file is ${Math.round(tmp.duration)}s).`);
       clearAsrFile();
       if (cb) cb(false);
     } else {
@@ -564,51 +613,26 @@ uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.st
 uploadZone.addEventListener('dragleave', () => { uploadZone.style.borderColor=''; });
 uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.style.borderColor=''; const f=e.dataTransfer.files[0]; if(f) checkDurationAndSet(f); });
 
-// ── Listen: microphone recording ──────────────────────────────────────
-let mediaRecorder = null, recordedChunks = [];
-
 function setRecording(on) {
   recordBtn.classList.toggle('loading', on);
   recordBtn.classList.toggle('recording', on);
 }
 
-recordBtn.addEventListener('click', async () => {
-  if (mediaRecorder && mediaRecorder.state === 'recording') {
-    mediaRecorder.stop();
-    return;
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
-    recordedChunks = [];
-    mediaRecorder = newRecorder(stream);
-    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
-    mediaRecorder.onstop = () => {
-      stream.getTracks().forEach(t => t.stop());
-      setRecording(false);
-      const f = recFile(mediaRecorder, recordedChunks);
-      checkDurationAndSet(f, (ok) => {
-        if (!ok) recordStatus.textContent = '';
-      });
-    };
-    mediaRecorder.start();
-    setRecording(true);
-    let recSecs = 0;
-    const recTimer = setInterval(() => {
-      recSecs++;
-      const left = 30 - recSecs;
-      recordStatus.textContent = left > 0 ? `${t('js.rec.counting')} (${left}s)` : t('js.rec.done');
-      if (recSecs >= 30) { clearInterval(recTimer); if (mediaRecorder.state === 'recording') mediaRecorder.stop(); }
-    }, 1000);
-    mediaRecorder.addEventListener('stop', () => clearInterval(recTimer), { once: true });
-    asrFile = null; clearAsrFile();
-  } catch(err) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      recordStatus.textContent = 'Recording requires HTTPS — please upload a file instead.';
-    } else if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-      recordStatus.textContent = 'Microphone permission denied. Please allow access in your browser.';
-    } else {
-      recordStatus.textContent = t('js.rec.nomic') + err.message;
-    }
+recordBtn.addEventListener('click', () => { asrFile = null; clearAsrFile(); });
+createMicrophoneRecorder(recordBtn, {
+  onRecorded(file) {
+    setRecording(false);
+    checkDurationAndSet(file, ok => { if (!ok) recordStatus.textContent = ''; });
+  },
+  onStatus(seconds) {
+    const left = 30 - seconds;
+    recordStatus.textContent = left > 0 ? `${t('js.rec.counting')} (${left}s)` : t('js.rec.done');
+  },
+  onError(error) {
+    setRecording(false);
+    if (!navigator.mediaDevices?.getUserMedia) recordStatus.textContent = 'Recording requires HTTPS — please upload a file instead.';
+    else if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') recordStatus.textContent = 'Microphone permission denied. Please allow access in your browser.';
+    else recordStatus.textContent = t('js.rec.nomic') + error.message;
   }
 });
 
@@ -616,9 +640,7 @@ recordBtn.addEventListener('click', async () => {
 document.getElementById('transcribeBtn').addEventListener('click', async () => {
   const rc = document.getElementById('transcribeResult'), rb = document.getElementById('transcribeBody');
   if (!asrFile) {
-    rc.className='result-card visible error';
-    rb.innerHTML=`<div class="error-msg">⚠ Please select or record an audio file first.</div>`;
-    revealResult(rc);
+    renderToolError(rc, rb, 'Please select or record an audio file first.');
     return;
   }
   setLoading(document.getElementById('transcribeBtn'), true);
@@ -636,9 +658,7 @@ document.getElementById('transcribeBtn').addEventListener('click', async () => {
       copyBtn.addEventListener('click',()=>{ navigator.clipboard.writeText(data.transcript).then(()=>{ copyBtn.classList.add('copied'); setTimeout(()=>copyBtn.classList.remove('copied'),1200); }).catch(()=>{}); });
       revealResult(rc);
     } catch(err) {
-      rc.className='result-card visible error'; rc.style.display='';
-      rb.innerHTML=`<div class="error-msg">⚠ ${escHtml(err.message || t('js.err.transcribe'))}</div>`;
-      revealResult(rc);
+      renderToolError(rc, rb, err.message || t('js.err.transcribe'));
     }
   });
   setLoading(document.getElementById('transcribeBtn'), false);
@@ -666,12 +686,13 @@ document.getElementById('translateBtn').addEventListener('click', async () => {
   const text = document.getElementById('translateInput').value.trim();
   const out = document.getElementById('translateOutput');
 
-  if (!text) { out.textContent = t('js.err.empty'); return; }
-  if (srcLang === tgtLang) { out.textContent = t('js.err.samelang'); return; }
+  if (!text) { showInlineToolError(out, t('js.err.empty')); return; }
+  if (srcLang === tgtLang) { showInlineToolError(out, t('js.err.samelang')); return; }
 
   const direction = srcLang === 'gv' ? 'gv2en' : 'en2gv';
   setLoading(btn, true);
   out.textContent = '\u2026';
+  clearInlineToolError(out);
 
   await withSpin(async () => {
     try {
@@ -687,7 +708,7 @@ document.getElementById('translateBtn').addEventListener('click', async () => {
       document.getElementById('translateSpeakBtn').style.display = tgtLangVal === 'gv' ? 'block' : 'none';
       document.getElementById('translateDisclaimer').style.display = 'block';
     } catch(err) {
-      out.textContent = '\u26a0 ' + (err.message || t('js.err.translate'));
+      showInlineToolError(out, err.message || t('js.err.translate'));
       document.getElementById('translateDisclaimer').style.display = 'none';
     }
   });
@@ -710,42 +731,30 @@ document.getElementById('translateSpeakBtn').addEventListener('click', async () 
 });
 
 // ── Translate: mic record → transcribe → fill input ─────────────────────────
-(function(){
-  let tMicRecorder=null, tMicChunks=[];
-  const micBtn=document.getElementById('translateMicBtn');
-  const MIC_SVG='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zM17.91 11c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>';
-  micBtn.addEventListener('click', async ()=>{
-    if(tMicRecorder && tMicRecorder.state==='recording'){ tMicRecorder.stop(); return; }
-    try {
-      const stream=await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
-      tMicChunks=[];
-      tMicRecorder=newRecorder(stream);
-      tMicRecorder.ondataavailable=e=>{if(e.data.size>0)tMicChunks.push(e.data);};
-      tMicRecorder.onstop=async()=>{
-        stream.getTracks().forEach(t=>t.stop());
-        micBtn.classList.remove('recording');
-        micBtn.innerHTML=MIC_SVG;
-        micBtn.disabled=true;
-        try {
-          const form=new FormData();
-          form.append('file',recFile(tMicRecorder,tMicChunks));
-          const srcLang=document.getElementById('srcLang').value;
-          const endpoint=srcLang==='gv'?'/transcribe':'/transcribe_en';
-          const res=await fetch(`${API_BASE}${endpoint}`,{method:'POST',body:form});
-          const data=await res.json();
-          if(!res.ok) throw new Error(data.detail||'Transcription failed.');
-          document.getElementById('translateInput').value=data.transcript;
-          if(data.transcript) document.getElementById('translateBtn').click();
-        } catch(err){ /* silently ignore */ }
-        micBtn.disabled=false;
-      };
-      tMicRecorder.start();
-      micBtn.classList.add('recording');
-      micBtn.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>';
-      setTimeout(()=>{ if(tMicRecorder&&tMicRecorder.state==='recording') tMicRecorder.stop(); },30000);
-    } catch(err){ micBtn.classList.remove('recording'); micBtn.innerHTML=MIC_SVG; }
-  });
-})();
+createMicrophoneRecorder(document.getElementById('translateMicBtn'), {
+  onState(recording) {
+    const button = document.getElementById('translateMicBtn');
+    button.innerHTML = recording
+      ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>'
+      : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zM17.91 11c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>';
+  },
+  async onRecorded(file) {
+    const form = new FormData();
+    form.append('file', file);
+    const source = document.getElementById('srcLang').value;
+    const endpoint = source === 'gv' ? '/transcribe' : '/transcribe_en';
+    const response = await fetch(`${API_BASE}${endpoint}`, {method: 'POST', body: form});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || t('js.err.transcribe'));
+    document.getElementById('translateInput').value = data.transcript;
+    if (data.transcript) document.getElementById('translateBtn').click();
+  },
+  onError(error) {
+    showInlineToolError(document.getElementById('translateOutput'), error.message || t('js.err.transcribe'));
+    document.getElementById('translateDisclaimer').style.display = 'none';
+    document.getElementById('translateSpeakBtn').style.display = 'none';
+  }
+});
 
 // ── Feedback form ─────────────────────────────────────────────────────
 function goToFeedback(topic) {
@@ -758,7 +767,7 @@ function goToFeedback(topic) {
   input.addEventListener('input',()=>{ count.textContent=`${input.value.length} / 4000`; count.classList.toggle('warn',input.value.length>3600); });
   btn.addEventListener('click', async ()=>{
     const message=input.value.trim();
-    if(!message){ rc.className='result-card visible error'; rc.style.display=''; rb.innerHTML=`<div class="error-msg">⚠ ${t('js.feedback.empty')}</div>`; revealResult(rc); return; }
+    if(!message){ renderToolError(rc, rb, t('js.feedback.empty')); return; }
     setLoading(btn,true);
     rc.className='result-card'; rc.style.display='none';
     try {
@@ -769,8 +778,7 @@ function goToFeedback(topic) {
       rc.className='result-card visible'; rc.style.display='';
       rb.innerHTML=`<p style="font-size:0.97rem;font-weight:300;line-height:1.7;">✅ ${t('js.feedback.sent')}</p>`;
     } catch(err) {
-      rc.className='result-card visible error'; rc.style.display='';
-      rb.innerHTML=`<div class="error-msg">⚠ ${escHtml(err.message||t('js.feedback.fail'))}</div>`;
+      renderToolError(rc, rb, err.message||t('js.feedback.fail'));
     }
     setLoading(btn,false);
     revealResult(rc);
@@ -819,6 +827,7 @@ function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replac
     clearBtn.style.display = 'none';
   }
   function showResult(html, isError){
+    if (isError) { renderToolError(rc, rb, html, {html:true}); return; }
     rc.className = 'result-card visible' + (isError ? ' error' : '');
     rc.style.display = '';
     rb.innerHTML = html;
