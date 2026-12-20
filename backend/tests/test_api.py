@@ -129,6 +129,19 @@ class TranscribeTest(unittest.TestCase):
         r = client_for().post("/transcribe", files={"file": ("notes.txt", b"hello", "text/plain")})
         self.assertEqual(r.status_code, 400)
 
+    def test_slow_transcription_is_a_per_file_timeout(self):
+        client = client_for(loaded_registry(asr=FakeTranscriber(delay=0.5)), transcribe_timeout=0.1)
+        r = client.post("/transcribe", files={"file": ("clip.wav", b"RIFF....", "audio/wav")})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()["detail"], "Transcription timeout (max 0.1s)")
+
+    def test_several_files_report_each_result(self):
+        r = client_for().post("/transcribe", files=[("files", ("a.wav", b"RIFF", "audio/wav")),
+                                                    ("files", ("b.txt", b"hi", "text/plain"))])
+        results = r.json()["results"]
+        self.assertEqual(results[0], {"filename": "a.wav", "transcript": "moghrey mie"})
+        self.assertIn("Unsupported", results[1]["error"])
+
     def test_unloaded_transcriber_is_503(self):
         client = client_for(loaded_registry(asr=BrokenEngine()))
         r = client.post("/transcribe", files={"file": ("clip.wav", b"RIFF....", "audio/wav")})

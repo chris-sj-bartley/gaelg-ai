@@ -27,6 +27,7 @@ from typing import List, Optional
 
 from backend.engines import EngineUnavailable, Translator, build_registry
 from backend.health import health_report
+from backend.jobs import audio_duration, run_engine_job
 from backend.ratelimit import RateLimiter
 from backend.settings import Settings
 
@@ -222,8 +223,9 @@ router = APIRouter()
 
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
-# One semaphore per engine type — prevents GPU OOM under concurrent load.
-# TTS + ASR can overlap (different devices). Each type is serialised individually.
+# One lock per engine type (run_engine_job holds it) — prevents GPU OOM under
+# concurrent load. TTS + ASR can overlap (different devices); the two
+# transcribers share asr_sem because they share a GPU.
 tts_sem = asyncio.Semaphore(1)
 asr_sem = asyncio.Semaphore(1)
 mt_sem  = asyncio.Semaphore(1)
@@ -313,25 +315,8 @@ async def synthesize(req: SynthesizeRequest, request: Request):
 
     filename    = f"{uuid.uuid4().hex}.wav"
     output_path = os.path.join(settings.output_dir, filename)
-    loop        = asyncio.get_running_loop()
-    timeout     = settings.synthesize_timeout
-
-    async with tts_sem:
-        try:
-            await asyncio.wait_for(
-                loop.run_in_executor(None, tts.synthesize, text, speed, output_path),
-                timeout=timeout,
-            )
-        except asyncio.TimeoutError:
-            logger.exception(f"Synthesis timeout (>{timeout:g}s)")
-            if os.path.exists(output_path):
-                os.unlink(output_path)
-            raise HTTPException(status_code=504, detail=f"Synthesis timeout (max {timeout:g}s)")
-        except Exception as e:
-            logger.exception("Synthesis failed")
-            if os.path.exists(output_path):
-                os.unlink(output_path)
-            raise HTTPException(status_code=500, detail=f"Synthesis error: {e}")
+    await run_engine_job(tts_sem, settings.synthesize_timeout, "Synthesis",
+                         tts.synthesize, text, speed, output_path, output_path=output_path)
 
     record_request("tts")
     return {"audio_url": f"/audio/{filename}", "filename": filename, "voice": "Orry"}
@@ -363,7 +348,6 @@ async def _run_transcription(request, files, file, key):
 
     transcriber = _engine(request, key, "ASR model unavailable")
     timeout = request.app.state.settings.transcribe_timeout
-    loop = asyncio.get_running_loop()
     results = []
 
     for file in files:
@@ -381,33 +365,21 @@ async def _run_transcription(request, files, file, key):
                 tmp_path = tmp.name  # Set before read so finally can clean up on disconnect
                 tmp.write(await file.read())
 
-            # Duration check via ffprobe (works on any format, before ffmpeg normalisation)
-            try:
-                probe = subprocess.run(
-                    ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                     "-of", "default=noprint_wrappers=1:nokey=1", tmp_path],
-                    capture_output=True, text=True, timeout=5
-                )
-                duration = float(probe.stdout.strip())
-                if duration > 30.0:
-                    results.append({"filename": fname, "error": f"Audio too long ({duration:.1f}s). Maximum is 30 seconds."})
-                    continue
-            except Exception:
-                pass  # If probe fails, let transcription attempt and fail naturally
+            # Duration check before ffmpeg normalisation; unknown duration lets
+            # transcription attempt it and fail naturally.
+            duration = audio_duration(tmp_path)
+            if duration is not None and duration > 30.0:
+                results.append({"filename": fname, "error": f"Audio too long ({duration:.1f}s). Maximum is 30 seconds."})
+                continue
 
-            async with asr_sem:
-                transcript = await asyncio.wait_for(
-                    loop.run_in_executor(None, transcriber.transcribe, tmp_path),
-                    timeout=timeout,
-                )
+            transcript = await run_engine_job(asr_sem, timeout, "Transcription", transcriber.transcribe, tmp_path)
             record_request("asr")
             results.append({"filename": fname, "transcript": transcript})
 
-        except asyncio.TimeoutError:
-            logger.exception(f"Transcription timeout (>{timeout:g}s) for {fname}")
-            results.append({"filename": fname, "error": f"Transcription timeout (max {timeout:g}s)"})
+        except HTTPException as e:   # timeout / failure of this file; the others still run
+            results.append({"filename": fname, "error": e.detail})
         except Exception as e:
-            logger.exception(f"Transcription failed for {fname}")
+            logger.exception(f"Transcription upload failed for {fname}")
             results.append({"filename": fname, "error": f"Transcription error: {e}"})
         finally:
             if tmp_path and os.path.exists(tmp_path):
@@ -458,20 +430,8 @@ async def translate(req: TranslateRequest, request: Request):
     if len(req.text) > 500:
         raise HTTPException(status_code=400, detail="Text too long (max 500 chars).")
 
-    timeout = request.app.state.settings.translate_timeout
-    loop = asyncio.get_running_loop()
-    try:
-        async with mt_sem:
-            translation = await asyncio.wait_for(
-                loop.run_in_executor(None, translator.translate, req.direction, req.text.strip()),
-                timeout=timeout,
-            )
-    except asyncio.TimeoutError:
-        logger.exception(f"Translation timeout (>{timeout:g}s)")
-        raise HTTPException(status_code=504, detail=f"Translation timeout (max {timeout:g}s)")
-    except Exception as e:
-        logger.exception("Translation failed")
-        raise HTTPException(status_code=500, detail=f"Translation error: {e}")
+    translation = await run_engine_job(mt_sem, request.app.state.settings.translate_timeout, "Translation",
+                                       translator.translate, req.direction, req.text.strip())
     record_request("mt")
     return {"translation": translation}
 
@@ -696,24 +656,14 @@ async def timestamp_submit(
         raise HTTPException(status_code=500, detail=f"Upload failed: {e}")
 
     # Duration guard (ffprobe reads any format; bounds runtime/disk before we queue).
-    duration = None
-    try:
-        probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=noprint_wrappers=1:nokey=1", audio_path],
-            capture_output=True, text=True, timeout=15,
-        )
-        duration = float(probe.stdout.strip())
-        if duration > TIMESTAMP_MAX_DURATION_SEC:
-            shutil.rmtree(outdir, ignore_errors=True)
-            raise HTTPException(
-                status_code=400,
-                detail=f"Audio too long ({duration/60:.1f} min). Maximum is "
-                       f"{TIMESTAMP_MAX_DURATION_SEC // 60} minutes.")
-    except HTTPException:
-        raise
-    except Exception:
-        pass  # unreadable duration -> let the aligner attempt it
+    # Unreadable duration (None) -> let the aligner attempt it.
+    duration = audio_duration(audio_path, timeout=15)
+    if duration is not None and duration > TIMESTAMP_MAX_DURATION_SEC:
+        shutil.rmtree(outdir, ignore_errors=True)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Audio too long ({duration/60:.1f} min). Maximum is "
+                   f"{TIMESTAMP_MAX_DURATION_SEC // 60} minutes.")
 
     nj = _effective_nj(duration)
     _timestamp_jobs[job_id] = {
