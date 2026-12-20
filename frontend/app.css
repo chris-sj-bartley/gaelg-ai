@@ -104,7 +104,8 @@ body.at-home{overflow:hidden;}
 html.hero-transition-enabled #splashHero{transition:opacity 0.55s cubic-bezier(0.4,0,0.2,1);}
 @media(max-width:760px){#splashHero{--hero-photo:url('/static/hero/fleshwick-valley-1200.jpg');}}
 #splash.collapsed #splashHero{pointer-events:none;}
-.hero{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:clamp(2.5rem,10vh,6rem);padding:calc(64px + var(--maintenance-height,0px) + 4rem) 2rem 2.5rem;color:#fff;}
+.hero{position:relative;width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:clamp(2.5rem,10vh,6rem);padding:calc(64px + var(--maintenance-height,0px) + 4rem) 2rem 2.5rem;color:#fff;}
+.hero-copy{position:absolute;top:calc(64px + var(--maintenance-height,0px) + 14vh);left:2rem;right:2rem;}
 .hero h1{font-family:var(--serif);font-weight:400;font-size:clamp(2.5rem,6vw,4.6rem);line-height:1.02;letter-spacing:-0.025em;max-width:13ch;text-shadow:0 2px 24px rgba(0,0,0,0.25);}
 .hero h1 em{font-style:italic;color:#bfe3cc;}
 .hero-lede{margin-top:1rem;font-size:1.08rem;line-height:1.6;max-width:48ch;color:rgba(255,255,255,0.88);}
@@ -125,7 +126,8 @@ html.hero-transition-enabled #splashHero{transition:opacity 0.55s cubic-bezier(0
   .hero-tool:nth-child(n+3){border-top:1px solid rgba(255,255,255,0.14);}
 }
 @media(max-width:520px){
-  .hero{justify-content:flex-start;gap:clamp(1.75rem,6vh,3rem);padding:calc(64px + var(--maintenance-height,0px) + 10vh) 1.25rem 1.25rem;}
+  .hero{justify-content:flex-end;gap:clamp(1.75rem,6vh,3rem);padding:calc(64px + var(--maintenance-height,0px) + 2.5rem) 1.25rem 1.25rem;}
+  .hero-copy{top:calc(64px + var(--maintenance-height,0px) + 8vh);left:1.25rem;right:1.25rem;}
   .hero h1{font-size:clamp(2.3rem,11vw,2.9rem);}
   .hero-lede{font-size:0.98rem;}
   .hero-tool{padding:0.85rem 0.9rem;column-gap:0.65rem;}
