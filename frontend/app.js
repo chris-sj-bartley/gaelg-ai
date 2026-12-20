@@ -233,10 +233,12 @@ function setHeroProgress(value, animate = false) {
   const shouldAnimate = animate && nextProgress !== heroProgress;
   clearTimeout(heroTransitionTimer);
   heroTransitioning = shouldAnimate;
+  splash.style.visibility = nextProgress < 1 || shouldAnimate ? 'visible' : 'hidden';
   document.documentElement.classList.toggle('hero-transition-enabled', shouldAnimate);
   if (shouldAnimate) {
     heroTransitionTimer = setTimeout(() => {
       heroTransitioning = false;
+      if (heroProgress >= 1) splash.style.visibility = 'hidden';
       document.documentElement.classList.remove('hero-transition-enabled');
       siteHeader.querySelectorAll('.site-nav, .hamburger').forEach(element => {
         element.style.pointerEvents = heroProgress >= 1 ? '' : 'none';
