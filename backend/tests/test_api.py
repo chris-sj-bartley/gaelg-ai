@@ -148,5 +148,33 @@ class TranscribeTest(unittest.TestCase):
         self.assertEqual(r.status_code, 503)
 
 
+class TimestampRestartTest(unittest.TestCase):
+    """Jobs saved before a restart are served again after it."""
+
+    def test_saved_jobs_survive_a_restart(self):
+        import backend.main as main
+        from backend.tests.test_timestamp_store import make_job
+
+        jobs_dir = tempfile.mkdtemp(prefix="ts-jobs-")
+        done = make_job(jobs_dir, "1" * 32, "done", created=1)
+        done["results"] = ["words_csv"]
+        from backend import timestamp_store
+        timestamp_store.save(jobs_dir, "1" * 32, done)
+        make_job(jobs_dir, "2" * 32, "running", created=2)   # inputs gone -> resubmit
+
+        old_dir = main.TIMESTAMP_JOBS_DIR
+        main.TIMESTAMP_JOBS_DIR = jobs_dir
+        main._timestamp_jobs.clear()
+        try:
+            with client_for() as client:   # `with` runs startup, as a real restart does
+                self.assertEqual(client.get("/timestamp/" + "1" * 32).json()["results"], ["words_csv"])
+                interrupted = client.get("/timestamp/" + "2" * 32).json()
+                self.assertEqual(interrupted["status"], "error")
+                self.assertIn("server restart", interrupted["error"])
+        finally:
+            main.TIMESTAMP_JOBS_DIR = old_dir
+            main._timestamp_jobs.clear()
+
+
 if __name__ == "__main__":
     unittest.main()
