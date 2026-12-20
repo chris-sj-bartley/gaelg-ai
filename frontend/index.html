@@ -38,7 +38,7 @@
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html{scroll-behavior:smooth;overscroll-behavior-y:none;}
-body{font-family:var(--sans);background:var(--paper);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;padding-top:64px;}
+body{font-family:var(--sans);background:var(--paper);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;padding-top:calc(64px + var(--maintenance-height,0px));}
 
 /* Fixed, with body padded by its 64px height. Over the hero the header is transparent
    (just the wordmark and language switch on the photo); it turns solid green as the
@@ -55,6 +55,12 @@ body.at-home .site-header{background-color:transparent;box-shadow:none;}
 .lang-flag.active{opacity:1;box-shadow:0 0 0 2px #9fd3b2;}
 .lang-flag img{width:26px;height:26px;border-radius:50%;object-fit:cover;display:block;}
 .header-right{display:flex;align-items:center;gap:1.25rem;}
+.maintenance-bar{position:fixed;top:64px;left:0;right:0;z-index:99;background:#ffe36e;color:#302600;box-shadow:0 2px 8px rgba(0,0,0,0.14);}
+.maintenance-bar[hidden]{display:none;}
+.maintenance-bar-inner{max-width:1100px;min-height:44px;margin:0 auto;padding:0.55rem 2rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;font-size:0.88rem;line-height:1.4;}
+.maintenance-dismiss{flex-shrink:0;border:1px solid #806b20;border-radius:5px;background:transparent;color:inherit;padding:0.3rem 0.65rem;font:500 0.75rem var(--sans);cursor:pointer;}
+.maintenance-dismiss:hover{background:rgba(48,38,0,0.1);}
+@media(max-width:1060px){.maintenance-bar-inner{padding:0.55rem 1.25rem;}}
 
 /* Site nav lives in the header, but only once the hero has slid away: while the
    hero is up its own tool bar is the navigation. Home · Tools ▾ · Blog · Feedback,
@@ -122,7 +128,7 @@ body.at-home{overflow:hidden;}
 #splashHero{--hero-photo:url('/static/hero/fleshwick-valley-2400.jpg');flex:1 0 auto;display:flex;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(10,22,15,0.55) 0%,rgba(10,22,15,0.1) 30%,rgba(10,22,15,0.85) 100%),var(--hero-photo) center 55%/cover no-repeat;background-attachment:scroll,fixed;transition:opacity 0.2s ease;}
 @media(max-width:760px){#splashHero{--hero-photo:url('/static/hero/fleshwick-valley-1200.jpg');}}
 #splash.collapsed #splashHero{opacity:0;pointer-events:none;flex:1 1 0;min-height:0;}
-.hero{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:clamp(2.5rem,10vh,6rem);padding:calc(64px + 4rem) 2rem 2.5rem;color:#fff;}
+.hero{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:clamp(2.5rem,10vh,6rem);padding:calc(64px + var(--maintenance-height,0px) + 4rem) 2rem 2.5rem;color:#fff;}
 .hero h1{font-family:var(--serif);font-weight:400;font-size:clamp(2.5rem,6vw,4.6rem);line-height:1.02;letter-spacing:-0.025em;max-width:13ch;text-shadow:0 2px 24px rgba(0,0,0,0.25);}
 .hero h1 em{font-style:italic;color:#bfe3cc;}
 .hero-lede{margin-top:1rem;font-size:1.08rem;line-height:1.6;max-width:48ch;color:rgba(255,255,255,0.88);}
@@ -134,7 +140,7 @@ body.at-home{overflow:hidden;}
 .hero-tool svg{grid-row:1/3;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:0.9;}
 .hero-tool strong{font-weight:500;font-size:1rem;}
 .hero-tool small{font-family:var(--mono);font-size:0.68rem;letter-spacing:0.06em;color:rgba(255,255,255,0.65);white-space:nowrap;}
-.hero-credit{position:absolute;right:1.25rem;top:calc(64px + 1rem);font-family:var(--mono);font-size:0.62rem;letter-spacing:0.06em;color:rgba(255,255,255,0.6);text-decoration:none;}
+.hero-credit{position:absolute;right:1.25rem;top:calc(64px + var(--maintenance-height,0px) + 1rem);font-family:var(--mono);font-size:0.62rem;letter-spacing:0.06em;color:rgba(255,255,255,0.6);text-decoration:none;}
 .hero-credit:hover{color:#fff;}
 /* Narrower screens: 2×2 tool grid, tighter type, then a single column on very small phones. */
 @media(max-width:860px){
@@ -143,12 +149,12 @@ body.at-home{overflow:hidden;}
   .hero-tool:nth-child(n+3){border-top:1px solid rgba(255,255,255,0.14);}
 }
 @media(max-width:520px){
-  .hero{gap:clamp(1.75rem,6vh,3rem);padding:calc(64px + 2.5rem) 1.25rem 1.25rem;}
+  .hero{gap:clamp(1.75rem,6vh,3rem);padding:calc(64px + var(--maintenance-height,0px) + 2.5rem) 1.25rem 1.25rem;}
   .hero h1{font-size:clamp(2.3rem,11vw,2.9rem);}
   .hero-lede{font-size:0.98rem;}
   .hero-tool{padding:0.85rem 0.9rem;column-gap:0.65rem;}
   .hero-tool svg{width:20px;height:20px;}
-  .hero-credit{right:1rem;top:calc(64px + 0.75rem);}
+  .hero-credit{right:1rem;top:calc(64px + var(--maintenance-height,0px) + 0.75rem);}
 }
 @media(max-width:340px){
   .hero-tools{grid-template-columns:1fr;}
@@ -424,6 +430,34 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
     </div>
   </div>
 </header>
+
+<aside class="maintenance-bar" id="maintenanceNotice" aria-label="Scheduled maintenance" hidden>
+  <div class="maintenance-bar-inner">
+    <span><strong>Scheduled maintenance:</strong> Gaelg AI will be offline for 48 hours, from Sunday 20 December at 6pm until Tuesday 22 December at 6pm UK time.</span>
+    <button class="maintenance-dismiss" type="button" id="dismissMaintenance" aria-label="Dismiss maintenance notice">Dismiss</button>
+  </div>
+</aside>
+<script>
+  (() => {
+    const notice = document.getElementById('maintenanceNotice');
+    const dismiss = document.getElementById('dismissMaintenance');
+    const expiry = Date.parse('2026-12-22T18:00:00Z');
+    const storageKey = 'gaelgai-maintenance-notice-dismissed';
+    let wasDismissed = false;
+    try { wasDismissed = localStorage.getItem(storageKey) === 'true'; } catch (_) {}
+    if (Date.now() < expiry && !wasDismissed) {
+      notice.hidden = false;
+      const updateHeight = () => document.documentElement.style.setProperty('--maintenance-height', `${notice.getBoundingClientRect().height}px`);
+      updateHeight();
+      if ('ResizeObserver' in window) new ResizeObserver(updateHeight).observe(notice);
+      dismiss.addEventListener('click', () => {
+        notice.hidden = true;
+        document.documentElement.style.setProperty('--maintenance-height', '0px');
+        try { localStorage.setItem(storageKey, 'true'); } catch (_) {}
+      });
+    }
+  })();
+</script>
 
 <div id="splash">
   <div id="splashHero">
