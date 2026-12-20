@@ -4,12 +4,15 @@ import sys
 import tempfile
 import unittest
 
-from fastapi.testclient import TestClient
+# Before backend.main is imported: keep test traffic out of the real logs/traffic.log.
+os.environ.setdefault("LOG_DIR", tempfile.mkdtemp(prefix="gaelgai-test-logs-"))
 
-from backend.engines import Registry
-from backend.main import create_app
-from backend.settings import Settings
-from backend.tests.fakes import (
+from fastapi.testclient import TestClient  # noqa: E402
+
+from backend.engines import Registry  # noqa: E402
+from backend.main import create_app  # noqa: E402
+from backend.settings import Settings  # noqa: E402
+from backend.tests.fakes import (  # noqa: E402
     BrokenEngine, FakeSynthesizer, FakeTranscriber, FakeTranslator, loaded_registry,
 )
 

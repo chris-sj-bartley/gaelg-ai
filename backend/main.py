@@ -492,8 +492,7 @@ TIMESTAMPER_WRAPPER = os.environ.get(
 TIMESTAMPER_SIF = os.environ.get(
     "TIMESTAMPER_SIF", "/exp/exp1/acp24csb/model_instances/manx_timestamper/timestamper.sif"
 )
-TIMESTAMP_JOBS_DIR = os.environ.get("TIMESTAMP_JOBS_DIR", "/exp/exp1/acp24csb/tmp/timestamp-jobs")
-os.makedirs(TIMESTAMP_JOBS_DIR, exist_ok=True)
+TIMESTAMP_JOBS_DIR = os.environ.get("TIMESTAMP_JOBS_DIR", "/exp/exp1/acp24csb/tmp/timestamp-jobs")  # created at startup
 TIMESTAMP_NJ = int(os.environ.get("TIMESTAMP_NJ", "32"))
 TIMESTAMP_MAX_UPLOAD_MB = int(os.environ.get("TIMESTAMP_MAX_UPLOAD_MB", "200"))
 TIMESTAMP_MAX_DURATION_SEC = int(os.environ.get("TIMESTAMP_MAX_DURATION_SEC", "7200"))  # 2 h
@@ -882,6 +881,8 @@ def create_app(settings=None, engines=None):
         # failing leaves the others serving.
         log_gpu_memory(settings, prefix="Initial ")
         app.state.engines.load_all()
+
+        os.makedirs(TIMESTAMP_JOBS_DIR, exist_ok=True)
 
         # Verify the output directory is writable before serving any requests
         try:
