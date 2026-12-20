@@ -46,10 +46,13 @@ The backend is a FastAPI application served by Uvicorn as a user-level systemd s
 ```
 web_platform/
 ├── backend/
-│   ├── main.py              # FastAPI application
-│   ├── orry_tts.py          # Orry engine
+│   ├── main.py              # FastAPI app: routes and create_app()
+│   ├── engines/             # Engines (Orry, Whisper ×2, NLLB) and the Registry that loads them
+│   ├── settings.py          # Configuration read from the environment
+│   ├── orry_tts.py          # Orry ONNX inference + Normaliser glue
 │   ├── health.py            # Which engines /health requires
-│   └── tests/               # Unit tests (python -m unittest discover -s backend/tests)
+│   ├── ratelimit.py         # Per-IP sliding-window rate limit
+│   └── tests/               # Route tests with fake engines (python -m unittest discover -s backend/tests)
 ├── frontend/                # Public site (index.html, privacy.html, static/)
 ├── scripts/                 # Deploy, smoke, housekeeping and health-watch scripts
 ├── docs/                    # ADRs, Orry notes, ops handover, archive

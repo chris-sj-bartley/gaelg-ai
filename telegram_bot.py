@@ -141,7 +141,7 @@ def cmd_gpu():
 
     send(
         f"🖥️ *GPU Status*\n\n"
-        f"{fmt_gpu('cuda:0')} (TTS / MT / VC)\n\n"
+        f"{fmt_gpu('cuda:0')} (MT)\n\n"
         f"{fmt_gpu('cuda:1')} (ASR)\n\n"
         f"⚠️ Warning threshold: {warn}%"
     )

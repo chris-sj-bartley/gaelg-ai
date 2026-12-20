@@ -1,0 +1,136 @@
+"""Endpoint contracts, exercised through the real routes with fake engines."""
+import os
+import sys
+import tempfile
+import unittest
+
+from fastapi.testclient import TestClient
+
+from backend.engines import Registry
+from backend.main import create_app
+from backend.settings import Settings
+from backend.tests.fakes import (
+    BrokenEngine, FakeSynthesizer, FakeTranscriber, FakeTranslator, loaded_registry,
+)
+
+
+def client_for(engines=None, **settings):
+    out = tempfile.mkdtemp(prefix="gaelgai-test-")
+    s = Settings(output_dir=out, **settings)
+    return TestClient(create_app(s, engines if engines is not None else loaded_registry()))
+
+
+class ImportTest(unittest.TestCase):
+    def test_main_imports_without_model_libraries(self):
+        self.assertNotIn("torch", sys.modules)
+        self.assertNotIn("transformers", sys.modules)
+
+
+class HealthTest(unittest.TestCase):
+    def test_all_engines_ready_is_healthy(self):
+        body = client_for().get("/health").json()
+        self.assertEqual(body["status"], "healthy")
+        self.assertEqual(body["models"], {"tts": True, "asr": True, "asr_en": True, "mt": True})
+        self.assertIsNone(body["errors"])
+
+    def test_an_engine_that_failed_to_load_makes_it_unhealthy(self):
+        body = client_for(loaded_registry(tts=BrokenEngine())).get("/health").json()
+        self.assertEqual(body["status"], "unhealthy")
+        self.assertEqual(body["errors"], {"tts": "CUDA out of memory"})
+
+    def test_disabled_orry_does_not_count(self):
+        engines = Registry({"tts": FakeSynthesizer(), "asr": FakeTranscriber(),
+                            "asr_en": FakeTranscriber(), "mt": FakeTranslator()}, disabled=("tts",))
+        engines.load_all()
+        body = client_for(engines).get("/health").json()
+        self.assertEqual(body["status"], "healthy")
+        self.assertNotIn("tts", body["required"])
+
+
+class SynthesizeTest(unittest.TestCase):
+    def test_speaks_and_serves_the_audio(self):
+        tts = FakeSynthesizer()
+        client = client_for(loaded_registry(tts=tts))
+        r = client.post("/synthesize", json={"text": "  Fastyr mie  ", "speed": 3})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["voice"], "Orry")
+        self.assertEqual(tts.calls, [("Fastyr mie", 1.5)])   # trimmed, speed clamped
+        self.assertEqual(client.get(r.json()["audio_url"]).content, b"RIFF fake wav")
+
+    def test_legacy_engine_and_gender_fields_are_ignored(self):
+        r = client_for().post("/synthesize", json={"text": "Moghrey mie", "engine": "v1", "gender": "female"})
+        self.assertEqual(r.status_code, 200)
+
+    def test_rejects_empty_and_overlong_text(self):
+        client = client_for()
+        self.assertEqual(client.post("/synthesize", json={"text": "   "}).status_code, 400)
+        self.assertEqual(client.post("/synthesize", json={"text": "a" * 501}).status_code, 400)
+
+    def test_unloaded_voice_is_503_with_the_reason(self):
+        r = client_for(loaded_registry(tts=BrokenEngine())).post("/synthesize", json={"text": "Moghrey mie"})
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.json()["detail"], "TTS unavailable: CUDA out of memory")
+
+    def test_synthesis_error_is_500_and_leaves_no_file(self):
+        client = client_for(loaded_registry(tts=FakeSynthesizer(fail="bad symbol")))
+        r = client.post("/synthesize", json={"text": "Moghrey mie"})
+        self.assertEqual(r.status_code, 500)
+        self.assertIn("bad symbol", r.json()["detail"])
+        self.assertEqual(os.listdir(client.app.state.settings.output_dir), [])
+
+    def test_slow_synthesis_times_out_with_504(self):
+        client = client_for(loaded_registry(tts=FakeSynthesizer(delay=0.5)), synthesize_timeout=0.1)
+        self.assertEqual(client.post("/synthesize", json={"text": "Moghrey mie"}).status_code, 504)
+
+
+class RateLimitTest(unittest.TestCase):
+    def test_third_request_in_the_window_is_429(self):
+        client = client_for(rate_limit_requests=2)
+        codes = [client.post("/translate", json={"text": "Moghrey mie", "direction": "gv2en"}).status_code
+                 for _ in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
+
+
+class TranslateTest(unittest.TestCase):
+    def test_translates(self):
+        r = client_for().post("/translate", json={"text": " Moghrey mie ", "direction": "gv2en"})
+        self.assertEqual(r.json(), {"translation": "[gv2en] Moghrey mie"})
+
+    def test_unknown_direction_is_400(self):
+        r = client_for().post("/translate", json={"text": "hello", "direction": "fr2gv"})
+        self.assertEqual(r.status_code, 400)
+
+    def test_unloaded_translator_is_503(self):
+        r = client_for(loaded_registry(mt=BrokenEngine())).post("/translate", json={"text": "hi", "direction": "en2gv"})
+        self.assertEqual(r.status_code, 503)
+
+    def test_slow_translation_times_out_with_504(self):
+        client = client_for(loaded_registry(mt=FakeTranslator(delay=0.5)), translate_timeout=0.1)
+        r = client.post("/translate", json={"text": "hi", "direction": "en2gv"})
+        self.assertEqual(r.status_code, 504)
+
+
+class TranscribeTest(unittest.TestCase):
+    def test_transcribes_a_single_upload(self):
+        r = client_for().post("/transcribe", files={"file": ("clip.wav", b"RIFF....", "audio/wav")})
+        self.assertEqual(r.json(), {"transcript": "moghrey mie"})
+
+    def test_english_uses_the_english_transcriber(self):
+        r = client_for().post("/transcribe_en", files={"file": ("clip.wav", b"RIFF....", "audio/wav")})
+        self.assertEqual(r.json(), {"transcript": "good morning"})
+
+    def test_no_files_is_400(self):
+        self.assertEqual(client_for().post("/transcribe").status_code, 400)
+
+    def test_unsupported_type_is_400(self):
+        r = client_for().post("/transcribe", files={"file": ("notes.txt", b"hello", "text/plain")})
+        self.assertEqual(r.status_code, 400)
+
+    def test_unloaded_transcriber_is_503(self):
+        client = client_for(loaded_registry(asr=BrokenEngine()))
+        r = client.post("/transcribe", files={"file": ("clip.wav", b"RIFF....", "audio/wav")})
+        self.assertEqual(r.status_code, 503)
+
+
+if __name__ == "__main__":
+    unittest.main()

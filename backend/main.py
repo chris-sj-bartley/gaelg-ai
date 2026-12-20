@@ -1,16 +1,19 @@
 """
 Manx Language Web Platform — FastAPI Backend
-TTS: Orry (Matcha-TTS + Vocos ONNX)         — CPU,    loaded at startup
-ASR: Whisper-large-v3 fine-tuned on Manx    — cuda:1, loaded at startup
-MT:  NLLB-200 distilled 600M (gv2en/en2gv)  — cuda:0, loaded at startup
+Engines (backend/engines, loaded at startup by the Registry):
+  tts     Orry (Matcha-TTS + Vocos ONNX)          — CPU
+  asr     Whisper large-v3 fine-tuned on Manx     — WHISPER_DEVICE (cuda:1)
+  asr_en  Whisper large-v3, English               — WHISPER_DEVICE, CPU fallback
+  mt      NLLB-200 distilled 600M (gv2en/en2gv)   — NLLB_DEVICE (cuda:0)
+Model libraries are imported only inside engine load(), so this module imports
+without them (CI tests run against fake engines).
 """
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
+from fastapi import APIRouter, FastAPI, HTTPException, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from pathlib import Path
 import asyncio
 import uuid
 import os
@@ -22,8 +25,10 @@ import time
 from datetime import datetime
 from typing import List, Optional
 
+from backend.engines import EngineUnavailable, Translator, build_registry
 from backend.health import health_report
-import torch
+from backend.ratelimit import RateLimiter
+from backend.settings import Settings
 
 # ---------------------------------------------------------------------------
 # Logging setup — stdout (systemd journal) + rotating file
@@ -120,90 +125,21 @@ def record_request(tech: str):
             f.write("\n".join(lines) + "\n")
 
 # ---------------------------------------------------------------------------
-# Configuration
+# Housekeeping: output cleanup, disk space, GPU memory
 # ---------------------------------------------------------------------------
 
-OUTPUT_DIR = os.environ.get("OUTPUT_DIR", "./outputs")
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-# Output cleanup configuration
-OUTPUT_CLEANUP_TTL_HOURS = int(os.environ.get("OUTPUT_CLEANUP_TTL_HOURS", "24"))  # Delete files older than 24 hours
-OUTPUT_CLEANUP_INTERVAL_MINUTES = int(os.environ.get("OUTPUT_CLEANUP_INTERVAL_MINUTES", "60"))  # Run cleanup every 60 minutes
-
-WHISPER_CKPT = Path(os.environ.get(
-    "WHISPER_CKPT",
-    "/exp/exp1/acp24csb/model_instances/whisper/save/CKPT+2026-03-21+19-13-49+00"
-))
-WHISPER_HUB = Path(os.environ.get(
-    "WHISPER_HUB",
-    "/exp/exp1/acp24csb/model_instances/whisper/save"
-))
-WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cuda:1")
-
-NLLB_CHECKPOINTS = Path(os.environ.get(
-    "NLLB_CHECKPOINTS",
-    "/exp/exp1/acp24csb/model_instances/nllb"
-))
-NLLB_DEVICE = os.environ.get("NLLB_DEVICE", "cuda:0")
-
-HF_HOME = os.environ.get("HF_HOME", "/exp/exp1/acp24csb/hf_cache")
-
-# Orry is the platform's only synthesis voice (docs/adr/0003-orry-is-the-only-voice.md).
-ORRY_RELEASE_DIR = os.environ.get(
-    "ORRY_RELEASE_DIR", "/exp/exp1/acp24csb/model_instances/orry-0.2.0"
-)
-ORRY_TTS_ENABLED = os.environ.get("ORRY_TTS_ENABLED", "true").lower() == "true"
-orry_engine = None
-
-# ---------------------------------------------------------------------------
-# Model globals and status tracking
-# ---------------------------------------------------------------------------
-
-# ASR
-whisper_model     = None
-whisper_processor = None
-
-# ASR (English) — standard Whisper for the Translate English mic
-whisper_en_model     = None
-whisper_en_processor = None
-whisper_en_device    = None
-
-# MT — both directions kept resident
-nllb_tokenizers = {}  # {"gv2en": tokenizer, "en2gv": tokenizer}
-nllb_models     = {}  # {"gv2en": model,     "en2gv": model}
-
-# Model loading status tracking (for graceful degradation)
-model_status = {
-    "tts": False,   # Orry
-    "asr": False,
-    "asr_en": False,
-    "mt": False,
-}
-model_errors = {}
-
-
-# ---------------------------------------------------------------------------
-# Output cleanup (garbage collection)
-# ---------------------------------------------------------------------------
-
-def cleanup_old_outputs():
-    """Delete audio files older than OUTPUT_CLEANUP_TTL_HOURS."""
+def cleanup_old_outputs(settings):
+    """Delete synthesised WAVs older than the output TTL."""
     try:
-        cutoff_time = time.time() - (OUTPUT_CLEANUP_TTL_HOURS * 3600)
+        cutoff_time = time.time() - settings.output_ttl_hours * 3600
         deleted_count = 0
         deleted_size = 0
-
-        for filename in os.listdir(OUTPUT_DIR):
-            filepath = os.path.join(OUTPUT_DIR, filename)
-            if not os.path.isfile(filepath):
-                continue
-
+        for filename in os.listdir(settings.output_dir):
+            filepath = os.path.join(settings.output_dir, filename)
             # Only delete WAV files to avoid accidents
-            if not filename.endswith(".wav"):
+            if not os.path.isfile(filepath) or not filename.endswith(".wav"):
                 continue
-
-            mtime = os.path.getmtime(filepath)
-            if mtime < cutoff_time:
+            if os.path.getmtime(filepath) < cutoff_time:
                 try:
                     size = os.path.getsize(filepath)
                     os.unlink(filepath)
@@ -211,524 +147,106 @@ def cleanup_old_outputs():
                     deleted_size += size
                 except Exception as e:
                     logger.warning(f"Failed to delete {filename}: {e}")
-
         if deleted_count > 0:
-            size_mb = deleted_size / (1024 * 1024)
-            logger.info(f"Output cleanup: deleted {deleted_count} files ({size_mb:.1f} MB)")
+            logger.info(f"Output cleanup: deleted {deleted_count} files ({deleted_size / (1024 * 1024):.1f} MB)")
     except Exception as e:
         logger.exception(f"Output cleanup failed: {e}")
 
 
-async def cleanup_loop():
-    """Background task: run cleanup every OUTPUT_CLEANUP_INTERVAL_MINUTES."""
+async def cleanup_loop(settings):
+    """Background task: clean outputs and old timestamp jobs on an interval."""
     while True:
         try:
             # Sleep first to let startup finish
-            await asyncio.sleep(OUTPUT_CLEANUP_INTERVAL_MINUTES * 60)
-            cleanup_old_outputs()
+            await asyncio.sleep(settings.cleanup_interval_minutes * 60)
+            cleanup_old_outputs(settings)
             cleanup_old_timestamp_jobs()
         except asyncio.CancelledError:
             break
         except Exception as e:
             logger.exception(f"Cleanup loop error: {e}")
 
-# Store cleanup task reference so we can cancel it on shutdown
-_cleanup_task = None
 
-# GPU memory thresholds for warnings
-GPU_MEMORY_WARNING_PERCENT = int(os.environ.get("GPU_MEMORY_WARNING_PERCENT", "85"))  # Warn if >85% used
-
-# Inference timeouts (to prevent hung requests)
-SYNTHESIZE_TIMEOUT_SECONDS = int(os.environ.get("SYNTHESIZE_TIMEOUT_SECONDS", "30"))  # Max 30 seconds for TTS
-TRANSCRIBE_TIMEOUT_SECONDS = int(os.environ.get("TRANSCRIBE_TIMEOUT_SECONDS", "120"))  # Max 2 minutes for ASR
-TRANSLATE_TIMEOUT_SECONDS = int(os.environ.get("TRANSLATE_TIMEOUT_SECONDS", "30"))  # Max 30 seconds for MT
-
-# Disk space checks
-MIN_DISK_FREE_MB = int(os.environ.get("MIN_DISK_FREE_MB", "100"))  # Require 100 MB free before synthesis
-
-# Rate limiting — sliding window per IP
-RATE_LIMIT_REQUESTS = int(os.environ.get("RATE_LIMIT_REQUESTS", "20"))   # Max requests per window
-RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get("RATE_LIMIT_WINDOW_SECONDS", "60"))  # Window size in seconds
-
-
-# ---------------------------------------------------------------------------
-# Rate limiting (sliding window, per IP)
-# ---------------------------------------------------------------------------
-
-# ip -> list of request timestamps within the current window
-_rate_limit_store = {}  # ip -> list of request timestamps
-
-def check_rate_limit(ip: str):
-    """Returns (allowed, retry_after_seconds). Thread-safe for asyncio."""
-    now = time.time()
-    window_start = now - RATE_LIMIT_WINDOW_SECONDS
-
-    timestamps = _rate_limit_store.get(ip, [])
-    # Drop timestamps outside the window
-    timestamps = [t for t in timestamps if t > window_start]
-
-    if len(timestamps) >= RATE_LIMIT_REQUESTS:
-        retry_after = int(timestamps[0] + RATE_LIMIT_WINDOW_SECONDS - now) + 1
-        _rate_limit_store[ip] = timestamps
-        return False, retry_after
-
-    timestamps.append(now)
-    _rate_limit_store[ip] = timestamps
-
-    # Evict IPs with no recent activity to prevent unbounded memory growth
-    if len(_rate_limit_store) > 10000:
-        cutoff = now - RATE_LIMIT_WINDOW_SECONDS
-        stale = [k for k, v in _rate_limit_store.items() if not v or v[-1] < cutoff]
-        for k in stale:
-            del _rate_limit_store[k]
-    return True, 0
-
-
-# ---------------------------------------------------------------------------
-# Disk space monitoring
-# ---------------------------------------------------------------------------
-
-def check_disk_space():
-    """Check available disk space in OUTPUT_DIR. Returns (free_mb, enough_space)."""
+def check_disk_space(settings):
+    """Free space where outputs are written. Returns (free_mb, enough_space)."""
     try:
         import shutil
-        stat = shutil.disk_usage(OUTPUT_DIR)
-        free_mb = stat.free / (1024 * 1024)
-        enough = free_mb >= MIN_DISK_FREE_MB
-        return free_mb, enough
+        free_mb = shutil.disk_usage(settings.output_dir).free / (1024 * 1024)
+        return free_mb, free_mb >= settings.min_disk_free_mb
     except Exception as e:
         logger.warning(f"Failed to check disk space: {e}")
         return None, True  # Assume OK if we can't check
 
 
-# ---------------------------------------------------------------------------
-# GPU memory monitoring
-# ---------------------------------------------------------------------------
-
-def get_gpu_memory_info(device_id=0):
-    """Get GPU memory usage info (returns dict with used, total, free, percent)."""
+def get_gpu_memory_info(device_id):
+    """GPU memory usage for one CUDA device, or None without CUDA."""
     try:
+        import torch
         if not torch.cuda.is_available():
             return None
-
         total = torch.cuda.get_device_properties(device_id).total_memory / (1024 ** 3)  # GB
         reserved = torch.cuda.memory_reserved(device_id) / (1024 ** 3)  # GB
         allocated = torch.cuda.memory_allocated(device_id) / (1024 ** 3)  # GB
-        free = (total - allocated) / (1024 ** 3)  # GB
-        percent = (allocated / total) * 100 if total > 0 else 0
-
         return {
             "device": f"cuda:{device_id}",
             "total_gb": total,
             "allocated_gb": allocated,
             "reserved_gb": reserved,
-            "free_gb": free,
-            "percent_used": percent,
+            "free_gb": total - allocated,
+            "percent_used": (allocated / total) * 100 if total > 0 else 0,
         }
     except Exception as e:
         logger.warning(f"Failed to get GPU memory info: {e}")
         return None
 
 
-def log_gpu_memory(device_ids=[0, 1], prefix=""):
-    """Log GPU memory usage for one or more devices."""
-    try:
-        for device_id in device_ids:
-            info = get_gpu_memory_info(device_id)
-            if info:
-                msg = f"{prefix}GPU cuda:{device_id}: {info['allocated_gb']:.1f}GB / {info['total_gb']:.1f}GB ({info['percent_used']:.1f}%)"
-                if info['percent_used'] > GPU_MEMORY_WARNING_PERCENT:
-                    logger.warning(f"⚠️  {msg}")
-                else:
-                    logger.info(msg)
-    except Exception as e:
-        logger.debug(f"Error logging GPU memory: {e}")
-
-
-# ---------------------------------------------------------------------------
-# Model loaders
-# ---------------------------------------------------------------------------
-
-def load_asr():
-    global whisper_model, whisper_processor
-
-    import torch
-    from transformers import (
-        WhisperForConditionalGeneration,
-        WhisperFeatureExtractor,
-        WhisperTokenizer,
-        WhisperProcessor,
-    )
-
-    logger.info(f"Loading Whisper large-v3 → {WHISPER_DEVICE} ...")
-    local_snapshot = next(
-        (WHISPER_HUB / "whisper_checkpoint" / "models--openai--whisper-large-v3" / "snapshots").iterdir()
-    )
-    hf_snapshot = next(
-        (Path(HF_HOME) / "hub" / "models--openai--whisper-large-v3" / "snapshots").iterdir()
-    )
-
-    feature_extractor = WhisperFeatureExtractor.from_pretrained(local_snapshot)
-    tokenizer         = WhisperTokenizer.from_pretrained(hf_snapshot)
-    whisper_processor = WhisperProcessor(feature_extractor=feature_extractor, tokenizer=tokenizer)
-
-    whisper_model = WhisperForConditionalGeneration.from_pretrained(local_snapshot)
-    sb_ckpt = WHISPER_CKPT / "whisper.ckpt"
-    state = torch.load(sb_ckpt, map_location="cpu")
-    state = {k: v for k, v in state.items() if k != "_mel_filters"}
-    if "proj_out.weight" not in state and "model.decoder.embed_tokens.weight" in state:
-        state["proj_out.weight"] = state["model.decoder.embed_tokens.weight"]
-    whisper_model.load_state_dict(state, strict=True)
-
-    lang_id = tokenizer.convert_tokens_to_ids("<|english|>")
-    task_id = tokenizer.convert_tokens_to_ids("<|transcribe|>")
-    whisper_model.generation_config.forced_decoder_ids = [(1, lang_id), (2, task_id)]
-
-    whisper_model.half().eval().to(WHISPER_DEVICE)  # fp16 on CPU first, then move ~3GB to GPU
-    logger.info("Whisper loaded — ready")
-
-
-def load_asr_en():
-    """Clean (non-finetuned) Whisper large-v3 for English on the Translate page.
-    Reuses the same local model files as the Manx ASR but without the Manx
-    fine-tuned checkpoint, decoding in English."""
-    global whisper_en_model, whisper_en_processor, whisper_en_device
-
-    import torch
-    from transformers import (
-        WhisperForConditionalGeneration,
-        WhisperFeatureExtractor,
-        WhisperTokenizer,
-        WhisperProcessor,
-    )
-
-    use_cuda = str(WHISPER_DEVICE).startswith("cuda") and torch.cuda.is_available()
-    whisper_en_device = WHISPER_DEVICE if use_cuda else "cpu"
-    logger.info(f"Loading English Whisper (large-v3, clean) → {whisper_en_device} ...")
-
-    local_snapshot = next(
-        (WHISPER_HUB / "whisper_checkpoint" / "models--openai--whisper-large-v3" / "snapshots").iterdir()
-    )
-    hf_snapshot = next(
-        (Path(HF_HOME) / "hub" / "models--openai--whisper-large-v3" / "snapshots").iterdir()
-    )
-    feature_extractor = WhisperFeatureExtractor.from_pretrained(local_snapshot)
-    tokenizer         = WhisperTokenizer.from_pretrained(hf_snapshot)
-    whisper_en_processor = WhisperProcessor(feature_extractor=feature_extractor, tokenizer=tokenizer)
-
-    whisper_en_model = WhisperForConditionalGeneration.from_pretrained(local_snapshot)
-    whisper_en_model.generation_config.forced_decoder_ids = (
-        whisper_en_processor.get_decoder_prompt_ids(language="english", task="transcribe")
-    )
-    whisper_en_model = whisper_en_model.eval()
-    if use_cuda:
-        whisper_en_model = whisper_en_model.half()
-    whisper_en_model = whisper_en_model.to(whisper_en_device)
-    logger.info("English Whisper loaded — ready")
-
-
-def load_mt():
-    global nllb_tokenizers, nllb_models
-
-    import torch
-    from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
-
-    nllb_device = torch.device(NLLB_DEVICE if torch.cuda.is_available() else "cpu")
-    lang_codes  = {"gv2en": "glv_Latn", "en2gv": "eng_Latn"}
-
-    for direction, src_lang in lang_codes.items():
-        model_dir = str(NLLB_CHECKPOINTS / direction / "best")
-        logger.info(f"Loading NLLB {direction} → {nllb_device} ...")
-        nllb_tokenizers[direction] = AutoTokenizer.from_pretrained(model_dir, src_lang=src_lang)
-        nllb_models[direction]     = (
-            AutoModelForSeq2SeqLM.from_pretrained(model_dir).to(nllb_device).eval()
-        )
-        logger.info(f"NLLB {direction} loaded")
-
-
-# ---------------------------------------------------------------------------
-# Inference helpers
-# ---------------------------------------------------------------------------
-
-def synthesize_text(text: str, output_path: str, speed: float = 1.0):
-    """Speak text (Manx and any English spans) with Orry and write a 16-bit WAV."""
-    if orry_engine is None:
-        raise RuntimeError("Orry model is not loaded")
-    import numpy as np
-    from scipy.io.wavfile import write as wav_write
-
-    audio, sample_rate = orry_engine.synthesize(text, speed)
-    pcm = (np.clip(audio, -1, 1) * 32767).astype(np.int16)
-    wav_write(output_path, sample_rate, pcm)
-    logger.info("Orry synthesized %d chars → %s", len(text), output_path)
-
-
-def normalise_audio(input_path: str) -> str:
-    """Convert any audio file to 16kHz mono 16-bit PCM WAV via ffmpeg.
-    Returns path to the normalised temp file (caller must delete it)."""
-    out_tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-    out_tmp_name = out_tmp.name
-    out_tmp.close()
-    try:
-        result = subprocess.run(
-            [
-                "ffmpeg", "-y",
-                "-err_detect", "ignore_err",  # tolerate minor header issues
-                "-i", input_path,
-                "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",  # normalise loudness (quiet iOS mic etc.)
-                "-ar", "16000", "-ac", "1", "-sample_fmt", "s16",
-                out_tmp_name,
-            ],
-            capture_output=True,
-            timeout=30,
-        )
-        if result.returncode != 0:
-            stderr_lines = result.stderr.decode(errors="replace").strip().splitlines()
-            raise RuntimeError("ffmpeg normalisation failed: " + " | ".join(stderr_lines[-3:]))
-        return out_tmp_name
-    except Exception:
-        if os.path.exists(out_tmp_name):
-            os.unlink(out_tmp_name)
-        raise
-
-
-def transcribe_audio(audio_path: str) -> str:
-    import torch
-    import torchaudio
-
-    normalised_path = normalise_audio(audio_path)
-    try:
-        wav, sr = torchaudio.load(normalised_path)
-    finally:
-        os.unlink(normalised_path)
-
-    if sr != 16000:
-        wav = torchaudio.functional.resample(wav, sr, 16000)
-    wav = wav.mean(0)  # mono
-
-    inputs   = whisper_processor(wav.numpy(), sampling_rate=16000, return_tensors="pt")
-    features = inputs.input_features.to(WHISPER_DEVICE).half()
-
-    with torch.no_grad():
-        ids = whisper_model.generate(
-            features,
-            num_beams=4,
-            max_new_tokens=444,
-            no_repeat_ngram_size=3,   # break the repetition loops Whisper falls into
-            repetition_penalty=1.1,   # on quiet / non-speech / hard audio (hallucination)
-        )
-
-    transcript = whisper_processor.tokenizer.decode(ids[0], skip_special_tokens=True).strip()
-    logger.info(f"Transcribed: {len(transcript)} chars")
-    record_request("asr")
-    return transcript
-
-
-def transcribe_audio_en(audio_path: str) -> str:
-    import torch
-    import torchaudio
-
-    normalised_path = normalise_audio(audio_path)
-    try:
-        wav, sr = torchaudio.load(normalised_path)
-    finally:
-        os.unlink(normalised_path)
-
-    if sr != 16000:
-        wav = torchaudio.functional.resample(wav, sr, 16000)
-    wav = wav.mean(0)  # mono
-
-    inputs   = whisper_en_processor(wav.numpy(), sampling_rate=16000, return_tensors="pt")
-    features = inputs.input_features.to(whisper_en_device)
-    if str(whisper_en_device).startswith("cuda"):
-        features = features.half()
-
-    with torch.no_grad():
-        ids = whisper_en_model.generate(
-            features,
-            num_beams=4,
-            max_new_tokens=444,
-            no_repeat_ngram_size=3,   # break the repetition loops Whisper falls into
-            repetition_penalty=1.1,   # on quiet / non-speech / hard audio (hallucination)
-        )
-
-    transcript = whisper_en_processor.tokenizer.decode(ids[0], skip_special_tokens=True).strip()
-    logger.info(f"Transcribed (EN): {len(transcript)} chars")
-    record_request("asr")
-    return transcript
-
-
-def translate_text(direction: str, text: str) -> str:
-    import torch
-
-    tgt_lang  = "eng_Latn" if direction == "gv2en" else "glv_Latn"
-    tokenizer = nllb_tokenizers[direction]
-    model     = nllb_models[direction]
-    dev       = next(model.parameters()).device
-
-    inputs = tokenizer(text, return_tensors="pt", padding=True,
-                       truncation=True, max_length=256).to(dev)
-    forced_bos_id = tokenizer.convert_tokens_to_ids(tgt_lang)
-
-    with torch.no_grad():
-        output_ids = model.generate(
-            **inputs,
-            forced_bos_token_id=forced_bos_id,
-            num_beams=5,
-            max_length=256,
-        )
-
-    translation = tokenizer.decode(output_ids[0], skip_special_tokens=True).strip()
-    logger.info(f"Translated ({direction}): {len(text)} chars → {len(translation)} chars")
-    record_request("mt")
-    return translation
-
-
-# ---------------------------------------------------------------------------
-# App
-# ---------------------------------------------------------------------------
-
-app = FastAPI(title="Manx Language Platform", version="0.2.0")
-
-# One semaphore per model type — prevents GPU OOM under concurrent load.
-# TTS + ASR can overlap (different GPUs). Each type is serialised individually.
-tts_sem = asyncio.Semaphore(1)
-asr_sem = asyncio.Semaphore(1)
-mt_sem  = asyncio.Semaphore(1)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
-if os.path.isdir(FRONTEND_DIR):
-    app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
-
-
-@app.on_event("startup")
-async def startup():
-    global orry_engine
-    # Load models synchronously — CUDA contexts must be created in a consistent
-    # thread. Blocking here is fine; uvicorn won't serve requests until startup completes.
-    # Models are loaded with fault tolerance: if one fails, others still start.
-
-    # Log initial GPU memory state
-    log_gpu_memory([0, 1], prefix="Initial ")
-
-    # Load Orry, the only synthesis voice.
-    if not ORRY_TTS_ENABLED:
-        model_status["tts"] = False
-        model_errors["tts"] = "Orry TTS is disabled by configuration"
-        logger.info("Orry TTS disabled by configuration")
-    else:
-        try:
-            from backend.orry_tts import OrryEngine
-            orry_engine = OrryEngine(
-                ORRY_RELEASE_DIR, threads=int(os.environ.get("ORRY_ONNX_THREADS", "1"))
-            )
-            model_status["tts"] = True
-            logger.info("✓ Orry 0.2.0 loaded from %s", ORRY_RELEASE_DIR)
-            if os.environ.get("SKIP_ORRY_WARMUP", "false").lower() != "true":
-                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as warm_file:
-                    orry_warm_path = warm_file.name
-                try:
-                    synthesize_text("Fastyr mie", orry_warm_path)
-                    logger.info("✓ Orry warm-up complete")
-                finally:
-                    if os.path.exists(orry_warm_path):
-                        os.unlink(orry_warm_path)
-        except Exception as e:
-            model_status["tts"] = False
-            model_errors["tts"] = str(e)
-            logger.exception("✗ Orry failed to load")
-
-    # Load ASR
-    try:
-        load_asr()
-        model_status["asr"] = True
-        logger.info("✓ ASR loaded successfully")
-        log_gpu_memory([1], prefix="After ASR: ")
-    except Exception as e:
-        model_status["asr"] = False
-        model_errors["asr"] = str(e)
-        logger.exception("✗ ASR failed to load")
-
-    # Load English ASR (Translate page mic)
-    try:
-        load_asr_en()
-        model_status["asr_en"] = True
-        logger.info("✓ English ASR loaded successfully")
-    except Exception as e:
-        model_status["asr_en"] = False
-        model_errors["asr_en"] = str(e)
-        logger.exception("✗ English ASR failed to load")
-
-    # Load MT
-    try:
-        load_mt()
-        model_status["mt"] = True
-        logger.info("✓ MT loaded successfully")
-        log_gpu_memory([0], prefix="After MT: ")
-    except Exception as e:
-        model_status["mt"] = False
-        model_errors["mt"] = str(e)
-        logger.exception("✗ MT failed to load")
-
-    # Check if at least TTS is available (minimum viable service)
-    if not model_status["tts"]:
-        logger.warning("⚠️  TTS unavailable — synthesize endpoint will not work")
-
-    # Verify OUTPUT_DIR is writable before serving any requests
-    try:
-        _test_file = os.path.join(OUTPUT_DIR, ".write_test")
-        with open(_test_file, "w") as _f:
-            _f.write("ok")
-        os.unlink(_test_file)
-        logger.info(f"✓ Output directory writable: {OUTPUT_DIR}")
-    except Exception as e:
-        logger.error(f"✗ Output directory not writable: {OUTPUT_DIR} — {e}")
-
-    # Start background cleanup task
-    global _cleanup_task
-    _cleanup_task = asyncio.create_task(cleanup_loop())
-    logger.info(f"✓ Output cleanup scheduled (TTL: {OUTPUT_CLEANUP_TTL_HOURS}h, interval: {OUTPUT_CLEANUP_INTERVAL_MINUTES}m)")
-
-    # Report startup status
-    available = [k for k, v in model_status.items() if v]
-    unavailable = [k for k, v in model_status.items() if not v]
-    if available:
-        logger.info(f"✓ Startup complete. Available: {', '.join(available)}")
-    if unavailable:
-        logger.warning(f"⚠️  Unavailable: {', '.join(unavailable)}")
-
-    # Final GPU memory check
-    gpu0 = get_gpu_memory_info(0)
-    gpu1 = get_gpu_memory_info(1)
-    if gpu0 and gpu0['percent_used'] > GPU_MEMORY_WARNING_PERCENT:
-        logger.warning(f"⚠️  GPU cuda:0 memory critical: {gpu0['allocated_gb']:.1f}/{gpu0['total_gb']:.1f}GB ({gpu0['percent_used']:.1f}%) — concurrent requests may fail")
-    if gpu1 and gpu1['percent_used'] > GPU_MEMORY_WARNING_PERCENT:
-        logger.warning(f"⚠️  GPU cuda:1 memory critical: {gpu1['allocated_gb']:.1f}/{gpu1['total_gb']:.1f}GB ({gpu1['percent_used']:.1f}%) — concurrent requests may fail")
-
-
-@app.on_event("shutdown")
-async def shutdown():
-    """Clean up background tasks on shutdown."""
-    global _cleanup_task
-    if _cleanup_task:
-        _cleanup_task.cancel()
-        try:
-            await _cleanup_task
-        except asyncio.CancelledError:
-            pass
-    logger.info("Shutdown complete")
+def log_gpu_memory(settings, prefix=""):
+    """Log memory for every GPU the engines use, warning above the threshold."""
+    for device_id in settings.gpu_ids:
+        info = get_gpu_memory_info(device_id)
+        if info:
+            msg = f"{prefix}GPU cuda:{device_id}: {info['allocated_gb']:.1f}GB / {info['total_gb']:.1f}GB ({info['percent_used']:.1f}%)"
+            if info["percent_used"] > settings.gpu_warning_percent:
+                logger.warning(f"⚠️  {msg} — concurrent requests may fail")
+            else:
+                logger.info(msg)
 
 
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
+# Routes reach engines, settings and the rate limiter through request.app.state,
+# so tests can build an app around fake engines (see create_app).
+
+router = APIRouter()
+
+FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
+
+# One semaphore per engine type — prevents GPU OOM under concurrent load.
+# TTS + ASR can overlap (different devices). Each type is serialised individually.
+tts_sem = asyncio.Semaphore(1)
+asr_sem = asyncio.Semaphore(1)
+mt_sem  = asyncio.Semaphore(1)
+
+
+def _enforce_rate_limit(request: Request):
+    ip = request.client.host if request.client else "unknown"
+    allowed, retry_after = request.app.state.rate_limiter.check(ip)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit exceeded. Try again in {retry_after}s.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def _engine(request: Request, key: str, unavailable: str):
+    """The ready engine under key, or a 503 that says why it isn't available."""
+    try:
+        return request.app.state.engines.get(key)
+    except EngineUnavailable as e:
+        raise HTTPException(status_code=503, detail=f"{unavailable}: {e.reason}")
+
 
 class SynthesizeRequest(BaseModel):
     text: str
@@ -737,34 +255,34 @@ class SynthesizeRequest(BaseModel):
         json_schema_extra = {"example": {"text": "Fastyr mie, kys t'ou?", "speed": 1.0}}
 
 
-@app.get("/health")
-async def health_check():
-    """Report server health and model availability."""
-    report = health_report(model_status, ORRY_TTS_ENABLED)
+@router.get("/health")
+async def health_check(request: Request):
+    """Report server health and engine availability."""
+    engines = request.app.state.engines
+    status = engines.status()
+    report = health_report(status, engines.enabled("tts"))
+    errors = engines.errors()
     return {
         "status": report["status"],
         "required": report["required"],
-        "models": model_status,
-        "errors": model_errors if model_errors else None,
-        # Non-gating: the timestamper is a subprocess tool, not a resident model,
-        # so it must not affect the watched all-models health signal above.
+        "models": status,
+        "errors": errors or None,
+        # Non-gating: the timestamper is a Tool, not a resident engine, so it
+        # must not affect the watched all-engines health signal above.
         "timestamp": timestamp_available(),
     }
 
 
-@app.get("/gpu-status")
-async def gpu_status():
-    """Report GPU memory usage for both devices."""
-    gpu0 = get_gpu_memory_info(0)
-    gpu1 = get_gpu_memory_info(1)
-    return {
-        "cuda:0": gpu0,
-        "cuda:1": gpu1,
-        "warning_threshold_percent": GPU_MEMORY_WARNING_PERCENT,
-    }
+@router.get("/gpu-status")
+async def gpu_status(request: Request):
+    """Report memory for every GPU the engines use."""
+    settings = request.app.state.settings
+    status = {f"cuda:{i}": get_gpu_memory_info(i) for i in settings.gpu_ids}
+    status["warning_threshold_percent"] = settings.gpu_warning_percent
+    return status
 
 
-@app.get("/", response_class=HTMLResponse)
+@router.get("/", response_class=HTMLResponse)
 async def serve_frontend():
     index = os.path.join(FRONTEND_DIR, "index.html")
     if os.path.isfile(index):
@@ -773,29 +291,17 @@ async def serve_frontend():
     return HTMLResponse("<h1>Frontend not found. Place index.html in /frontend.</h1>")
 
 
-@app.post("/synthesize")
+@router.post("/synthesize")
 async def synthesize(req: SynthesizeRequest, request: Request):
-    ip = request.client.host if request.client else "unknown"
-    allowed, retry_after = check_rate_limit(ip)
-    if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Rate limit exceeded. Try again in {retry_after}s.",
-            headers={"Retry-After": str(retry_after)},
-        )
+    _enforce_rate_limit(request)
+    settings = request.app.state.settings
+    tts = _engine(request, "tts", "TTS unavailable")
 
-    if not model_status["tts"]:
-        raise HTTPException(
-            status_code=503,
-            detail=f"TTS unavailable: {model_errors.get('tts', 'unknown error')}"
-        )
-
-    # Check disk space before synthesis
-    free_mb, enough_space = check_disk_space()
+    free_mb, enough_space = check_disk_space(settings)
     if not enough_space:
         raise HTTPException(
             status_code=507,
-            detail=f"Insufficient disk space (available: {free_mb:.0f}MB, required: {MIN_DISK_FREE_MB}MB)"
+            detail=f"Insufficient disk space (available: {free_mb:.0f}MB, required: {settings.min_disk_free_mb}MB)"
         )
 
     text = req.text.strip()
@@ -806,20 +312,21 @@ async def synthesize(req: SynthesizeRequest, request: Request):
     speed = max(0.5, min(1.5, req.speed))  # clamp to supported 50–150% range
 
     filename    = f"{uuid.uuid4().hex}.wav"
-    output_path = os.path.join(OUTPUT_DIR, filename)
+    output_path = os.path.join(settings.output_dir, filename)
     loop        = asyncio.get_running_loop()
+    timeout     = settings.synthesize_timeout
 
     async with tts_sem:
         try:
             await asyncio.wait_for(
-                loop.run_in_executor(None, synthesize_text, text, output_path, speed),
-                timeout=SYNTHESIZE_TIMEOUT_SECONDS
+                loop.run_in_executor(None, tts.synthesize, text, speed, output_path),
+                timeout=timeout,
             )
         except asyncio.TimeoutError:
-            logger.exception(f"Synthesis timeout (>{SYNTHESIZE_TIMEOUT_SECONDS}s)")
+            logger.exception(f"Synthesis timeout (>{timeout:g}s)")
             if os.path.exists(output_path):
                 os.unlink(output_path)
-            raise HTTPException(status_code=504, detail=f"Synthesis timeout (max {SYNTHESIZE_TIMEOUT_SECONDS}s)")
+            raise HTTPException(status_code=504, detail=f"Synthesis timeout (max {timeout:g}s)")
         except Exception as e:
             logger.exception("Synthesis failed")
             if os.path.exists(output_path):
@@ -830,25 +337,23 @@ async def synthesize(req: SynthesizeRequest, request: Request):
     return {"audio_url": f"/audio/{filename}", "filename": filename, "voice": "Orry"}
 
 
-@app.get("/audio/{filename}")
-async def get_audio(filename: str):
+@router.get("/audio/{filename}")
+async def get_audio(filename: str, request: Request):
     if "/" in filename or ".." in filename:
         raise HTTPException(status_code=400, detail="Invalid filename.")
-    path = os.path.join(OUTPUT_DIR, filename)
+    path = os.path.join(request.app.state.settings.output_dir, filename)
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="Audio not found.")
     return FileResponse(path, media_type="audio/wav", filename=filename)
 
 
-async def _run_transcription(request, files, file, transcribe_fn, status_key):
-    ip = request.client.host if request.client else "unknown"
-    allowed, retry_after = check_rate_limit(ip)
-    if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Rate limit exceeded. Try again in {retry_after}s.",
-            headers={"Retry-After": str(retry_after)},
-        )
+ASR_AUDIO_TYPES = {"audio/wav", "audio/wave", "audio/x-wav", "audio/mpeg",
+                   "audio/mp4", "audio/ogg", "audio/webm", "audio/flac",
+                   "application/octet-stream"}
+
+
+async def _run_transcription(request, files, file, key):
+    _enforce_rate_limit(request)
 
     # Accept both `file` (legacy single-file) and `files` (multi-file)
     if file is not None:
@@ -856,16 +361,8 @@ async def _run_transcription(request, files, file, transcribe_fn, status_key):
     if not files:
         raise HTTPException(status_code=400, detail="No files provided.")
 
-    if not model_status[status_key]:
-        raise HTTPException(
-            status_code=503,
-            detail=f"ASR model unavailable: {model_errors.get(status_key, 'unknown error')}"
-        )
-
-    allowed_types = {"audio/wav", "audio/wave", "audio/x-wav", "audio/mpeg",
-                     "audio/mp4", "audio/ogg", "audio/webm", "audio/flac",
-                     "application/octet-stream"}
-
+    transcriber = _engine(request, key, "ASR model unavailable")
+    timeout = request.app.state.settings.transcribe_timeout
     loop = asyncio.get_running_loop()
     results = []
 
@@ -873,7 +370,7 @@ async def _run_transcription(request, files, file, transcribe_fn, status_key):
         fname = file.filename or "unnamed"
 
         # Reject missing or disallowed content types
-        if not file.content_type or file.content_type not in allowed_types:
+        if not file.content_type or file.content_type not in ASR_AUDIO_TYPES:
             results.append({"filename": fname, "error": f"Unsupported or missing audio type: {file.content_type}"})
             continue
 
@@ -900,14 +397,15 @@ async def _run_transcription(request, files, file, transcribe_fn, status_key):
 
             async with asr_sem:
                 transcript = await asyncio.wait_for(
-                    loop.run_in_executor(None, transcribe_fn, tmp_path),
-                    timeout=TRANSCRIBE_TIMEOUT_SECONDS
+                    loop.run_in_executor(None, transcriber.transcribe, tmp_path),
+                    timeout=timeout,
                 )
+            record_request("asr")
             results.append({"filename": fname, "transcript": transcript})
 
         except asyncio.TimeoutError:
-            logger.exception(f"Transcription timeout (>{TRANSCRIBE_TIMEOUT_SECONDS}s) for {fname}")
-            results.append({"filename": fname, "error": f"Transcription timeout (max {TRANSCRIBE_TIMEOUT_SECONDS}s)"})
+            logger.exception(f"Transcription timeout (>{timeout:g}s) for {fname}")
+            results.append({"filename": fname, "error": f"Transcription timeout (max {timeout:g}s)"})
         except Exception as e:
             logger.exception(f"Transcription failed for {fname}")
             results.append({"filename": fname, "error": f"Transcription error: {e}"})
@@ -925,22 +423,22 @@ async def _run_transcription(request, files, file, transcribe_fn, status_key):
     return {"results": results}
 
 
-@app.post("/transcribe")
+@router.post("/transcribe")
 async def transcribe(
     request: Request,
     files: Optional[List[UploadFile]] = File(None),
     file: Optional[UploadFile] = File(None),
 ):
-    return await _run_transcription(request, files, file, transcribe_audio, "asr")
+    return await _run_transcription(request, files, file, "asr")
 
 
-@app.post("/transcribe_en")
+@router.post("/transcribe_en")
 async def transcribe_en(
     request: Request,
     files: Optional[List[UploadFile]] = File(None),
     file: Optional[UploadFile] = File(None),
 ):
-    return await _run_transcription(request, files, file, transcribe_audio_en, "asr_en")
+    return await _run_transcription(request, files, file, "asr_en")
 
 
 class TranslateRequest(BaseModel):
@@ -948,45 +446,34 @@ class TranslateRequest(BaseModel):
     direction: str  # "gv2en" or "en2gv"
 
 
-@app.post("/translate")
+@router.post("/translate")
 async def translate(req: TranslateRequest, request: Request):
-    ip = request.client.host if request.client else "unknown"
-    allowed, retry_after = check_rate_limit(ip)
-    if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Rate limit exceeded. Try again in {retry_after}s.",
-            headers={"Retry-After": str(retry_after)},
-        )
+    _enforce_rate_limit(request)
+    translator = _engine(request, "mt", "MT model unavailable")
 
-    # Check if MT is available
-    if not model_status["mt"]:
-        raise HTTPException(
-            status_code=503,
-            detail=f"MT model unavailable: {model_errors.get('mt', 'unknown error')}"
-        )
-
-    if req.direction not in ("gv2en", "en2gv"):
+    if req.direction not in Translator.DIRECTIONS:
         raise HTTPException(status_code=400, detail=f"Unknown direction: {req.direction}")
     if not req.text.strip():
         raise HTTPException(status_code=400, detail="Empty input text.")
     if len(req.text) > 500:
         raise HTTPException(status_code=400, detail="Text too long (max 500 chars).")
 
+    timeout = request.app.state.settings.translate_timeout
     loop = asyncio.get_running_loop()
     try:
         async with mt_sem:
             translation = await asyncio.wait_for(
-                loop.run_in_executor(None, translate_text, req.direction, req.text.strip()),
-                timeout=TRANSLATE_TIMEOUT_SECONDS
+                loop.run_in_executor(None, translator.translate, req.direction, req.text.strip()),
+                timeout=timeout,
             )
-        return {"translation": translation}
     except asyncio.TimeoutError:
-        logger.exception(f"Translation timeout (>{TRANSLATE_TIMEOUT_SECONDS}s)")
-        raise HTTPException(status_code=504, detail=f"Translation timeout (max {TRANSLATE_TIMEOUT_SECONDS}s)")
+        logger.exception(f"Translation timeout (>{timeout:g}s)")
+        raise HTTPException(status_code=504, detail=f"Translation timeout (max {timeout:g}s)")
     except Exception as e:
         logger.exception("Translation failed")
         raise HTTPException(status_code=500, detail=f"Translation error: {e}")
+    record_request("mt")
+    return {"translation": translation}
 
 
 # ---------------------------------------------------------------------------
@@ -1143,7 +630,7 @@ def _active_jobs_before(job_id):
     return n
 
 
-@app.post("/timestamp")
+@router.post("/timestamp")
 async def timestamp_submit(
     request: Request,
     audio: UploadFile = File(...),
@@ -1152,12 +639,7 @@ async def timestamp_submit(
     formats: str = Form("csv,srt,txt"),
 ):
     import shutil
-    ip = request.client.host if request.client else "unknown"
-    allowed, retry_after = check_rate_limit(ip)
-    if not allowed:
-        raise HTTPException(status_code=429,
-                            detail=f"Rate limit exceeded. Try again in {retry_after}s.",
-                            headers={"Retry-After": str(retry_after)})
+    _enforce_rate_limit(request)
 
     if not timestamp_available():
         raise HTTPException(status_code=503, detail="Timestamper is unavailable on this server.")
@@ -1178,7 +660,7 @@ async def timestamp_submit(
         raise HTTPException(status_code=400,
                             detail=f"Unsupported or missing audio type: {audio.content_type}")
 
-    free_mb, enough = check_disk_space()
+    free_mb, enough = check_disk_space(request.app.state.settings)
     if not enough:
         raise HTTPException(status_code=507, detail="Server is low on disk space. Try again later.")
 
@@ -1255,7 +737,7 @@ async def timestamp_submit(
     return {"job_id": job_id, "status": "queued", "queue_position": _active_jobs_before(job_id)}
 
 
-@app.get("/timestamp/{job_id}")
+@router.get("/timestamp/{job_id}")
 async def timestamp_status(job_id: str):
     if not _valid_job_id(job_id):
         raise HTTPException(status_code=400, detail="Invalid job id.")
@@ -1279,7 +761,7 @@ async def timestamp_status(job_id: str):
     return resp
 
 
-@app.get("/timestamp/{job_id}/result")
+@router.get("/timestamp/{job_id}/result")
 async def timestamp_result(job_id: str, format: str):
     if not _valid_job_id(job_id):
         raise HTTPException(status_code=400, detail="Invalid job id.")
@@ -1335,16 +817,9 @@ def send_feedback_email(topic: str, message: str):
         s.send_message(msg)
 
 
-@app.post("/feedback")
+@router.post("/feedback")
 async def feedback(req: FeedbackRequest, request: Request):
-    ip = request.client.host if request.client else "unknown"
-    allowed, retry_after = check_rate_limit(ip)
-    if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Rate limit exceeded. Try again in {retry_after}s.",
-            headers={"Retry-After": str(retry_after)},
-        )
+    _enforce_rate_limit(request)
 
     # Honeypot filled -> almost certainly a bot; pretend success, send nothing.
     if req.website:
@@ -1372,3 +847,77 @@ async def feedback(req: FeedbackRequest, request: Request):
     except Exception:
         logger.exception("Feedback email failed")
         raise HTTPException(status_code=500, detail="Could not send feedback right now — please try again later.")
+
+
+# ---------------------------------------------------------------------------
+# App
+# ---------------------------------------------------------------------------
+
+def create_app(settings=None, engines=None):
+    """Build the app. Production passes nothing: settings come from the
+    environment and the real engines load at startup. Tests pass fakes."""
+    settings = settings or Settings.from_env()
+    os.makedirs(settings.output_dir, exist_ok=True)
+
+    app = FastAPI(title="Manx Language Platform", version="0.2.0")
+    app.state.settings = settings
+    app.state.engines = engines if engines is not None else build_registry(settings)
+    app.state.rate_limiter = RateLimiter(settings.rate_limit_requests, settings.rate_limit_window)
+    app.state.cleanup_task = None
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    if os.path.isdir(FRONTEND_DIR):
+        app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+    app.include_router(router)
+
+    @app.on_event("startup")
+    async def startup():
+        # Engines load synchronously — CUDA contexts must be created in a consistent
+        # thread, and uvicorn won't serve requests until startup completes. One engine
+        # failing leaves the others serving.
+        log_gpu_memory(settings, prefix="Initial ")
+        app.state.engines.load_all()
+
+        # Verify the output directory is writable before serving any requests
+        try:
+            probe = os.path.join(settings.output_dir, ".write_test")
+            with open(probe, "w") as f:
+                f.write("ok")
+            os.unlink(probe)
+            logger.info(f"✓ Output directory writable: {settings.output_dir}")
+        except Exception as e:
+            logger.error(f"✗ Output directory not writable: {settings.output_dir} — {e}")
+
+        app.state.cleanup_task = asyncio.create_task(cleanup_loop(settings))
+        logger.info(f"✓ Output cleanup scheduled (TTL: {settings.output_ttl_hours:g}h, interval: {settings.cleanup_interval_minutes:g}m)")
+
+        status = app.state.engines.status()
+        available = [k for k, ready in status.items() if ready]
+        unavailable = [k for k, ready in status.items() if not ready]
+        if available:
+            logger.info(f"✓ Startup complete. Available: {', '.join(available)}")
+        if unavailable:
+            logger.warning(f"⚠️  Unavailable: {', '.join(unavailable)}")
+        log_gpu_memory(settings, prefix="After startup: ")
+
+    @app.on_event("shutdown")
+    async def shutdown():
+        """Stop the cleanup task."""
+        task = app.state.cleanup_task
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        logger.info("Shutdown complete")
+
+    return app
+
+
+app = create_app()
