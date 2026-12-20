@@ -57,29 +57,60 @@ body.at-home .site-header{background-color:transparent;box-shadow:none;}
 .header-right{display:flex;align-items:center;gap:1.25rem;}
 
 /* Site nav lives in the header, but only once the hero has slid away: while the
-   hero is up its own tool bar is the navigation. */
+   hero is up its own tool bar is the navigation. Home · Tools ▾ · Blog · Feedback,
+   each with a line icon; the four tools sit in the Tools menu. */
 .site-nav{display:flex;align-items:center;transition:opacity 0.25s;}
 body.at-home .site-nav,body.at-home .hamburger{opacity:0;visibility:hidden;}
-.nav-tab{font-family:var(--mono);font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:rgba(255,255,255,0.62);background:none;border:none;border-bottom:2px solid transparent;height:64px;padding:2px 0.85em 0;cursor:pointer;transition:color 0.18s,border-color 0.18s;white-space:nowrap;}
-.nav-tab:hover{color:#fff;}
-.nav-tab.active{color:#fff;border-bottom-color:var(--orange-mid);}
-.nav-tab.nav-group-start{margin-left:0.6em;padding-left:1.45em;position:relative;}
-.nav-tab.nav-group-start::before{content:'';position:absolute;left:0;top:24px;bottom:22px;border-left:1px solid rgba(255,255,255,0.2);}
+.nav-tab,.nav-tools-toggle{display:inline-flex;align-items:center;gap:0.45rem;height:64px;padding:2px 0.8em 0;font-family:var(--sans);font-size:0.88rem;color:rgba(255,255,255,0.68);background:none;border:0;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;transition:color 0.18s,border-color 0.18s,background 0.18s;}
+.nav-tab:hover,.nav-tools-toggle:hover,.nav-tools.open .nav-tools-toggle{color:#fff;}
+.nav-tab.active,.nav-tools:has(.nav-tab.active) .nav-tools-toggle{color:#fff;border-bottom-color:var(--orange-mid);}
+.nav-ic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;opacity:0.75;}
+.nav-tab:hover .nav-ic,.nav-tools-toggle:hover .nav-ic{opacity:1;}
+.nav-tab.active .nav-ic,.nav-tools:has(.nav-tab.active) .nav-tools-toggle .nav-ic{color:var(--orange-mid);opacity:1;}
+.nav-chev{width:14px;height:14px;margin-left:-0.15rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform 0.2s;}
+.nav-tools.open .nav-chev{transform:rotate(180deg);}
+.nav-tab.nav-group-start{margin-left:0.6em;padding-left:1.4em;position:relative;}
+.nav-tab.nav-group-start::before{content:'';position:absolute;left:0;top:22px;bottom:22px;border-left:1px solid rgba(255,255,255,0.2);}
+.nav-tab small{display:none;}
+.nav-tools{position:relative;}
+.nav-tools-menu{display:none;position:absolute;top:calc(100% - 6px);left:50%;transform:translateX(-50%);width:300px;padding:0.45rem;background:#fff;border-radius:12px;box-shadow:0 18px 40px -12px rgba(0,0,0,0.35),0 0 0 1px rgba(0,0,0,0.05);}
+.nav-tools.open .nav-tools-menu{display:grid;gap:2px;}
+.nav-tools-menu .nav-tab{display:grid;grid-template-columns:36px 1fr;column-gap:0.75rem;height:auto;padding:0.6rem 0.7rem;border:0;border-radius:8px;text-align:left;color:var(--ink);}
+.nav-tools-menu .nav-tab:hover{background:var(--paper);}
+.nav-tools-menu .nav-tab.active{background:var(--orange-pale);}
+.nav-tools-menu .nav-ic{grid-row:1 / 3;width:36px;height:36px;padding:8px;border-radius:8px;background:var(--accent-pale);color:var(--accent);opacity:1;}
+.nav-tools-menu .nav-tab.active .nav-ic{background:var(--orange-mid);color:#fff;}
+.nav-tools-menu .nav-tab span{font-weight:500;font-size:0.92rem;}
+.nav-tools-menu .nav-tab small{display:block;font-family:var(--mono);font-size:0.66rem;letter-spacing:0.04em;color:#8a8275;}
 .hamburger{display:none;background:none;border:none;color:#fff;cursor:pointer;padding:0.4em;margin-right:-0.4em;line-height:0;transition:opacity 0.25s;}
 .hamburger .ham-close{display:none;}
 .site-header.nav-open .hamburger .ham-open{display:none;}
 .site-header.nav-open .hamburger .ham-close{display:inline;}
+/* Phones and narrow windows: the same structure in a panel under the header —
+   Home, a "Tools" section of four icon tiles, then Blog and Feedback. */
 @media(max-width:1060px){
   .header-inner{padding:0 1.25rem;}
   .header-right{gap:0.75rem;}
   .hamburger{display:inline-flex;}
-  .site-nav{display:none;position:fixed;top:64px;left:0;right:0;flex-direction:column;background:var(--accent);box-shadow:0 12px 24px rgba(0,0,0,0.25);border-top:1px solid rgba(255,255,255,0.1);}
+  .site-nav{display:none;position:fixed;top:64px;left:0;right:0;max-height:calc(100dvh - 64px);overflow-y:auto;flex-direction:column;align-items:stretch;gap:2px;padding:0.6rem 1rem 1.1rem;background:var(--accent);box-shadow:0 16px 32px rgba(0,0,0,0.3);border-top:1px solid rgba(255,255,255,0.1);}
   .site-header.nav-open .site-nav{display:flex;}
-  .nav-tab{height:auto;width:100%;padding:1.05em 1.25rem;font-size:0.8rem;text-align:left;border-bottom:1px solid rgba(255,255,255,0.08);}
-  .nav-tab.active{border-bottom-color:rgba(255,255,255,0.08);box-shadow:inset 3px 0 0 var(--orange-mid);}
-  .nav-tab.nav-group-start{margin-left:0;padding-left:1.25rem;}
+  .nav-tab{width:100%;height:auto;gap:0.8rem;padding:0.8rem 0.6rem;font-size:1rem;border:0;border-radius:8px;color:rgba(255,255,255,0.85);}
+  .nav-tab .nav-ic{width:20px;height:20px;}
+  .nav-tab.active{background:rgba(255,255,255,0.08);}
+  .nav-tab.nav-group-start{margin-left:0;padding-left:0.6rem;}
   .nav-tab.nav-group-start::before{display:none;}
+  .nav-tools{margin:0.35rem 0;padding:0.85rem 0;border-top:1px solid rgba(255,255,255,0.1);border-bottom:1px solid rgba(255,255,255,0.1);}
+  .nav-tools-toggle,.nav-tools:has(.nav-tab.active) .nav-tools-toggle{height:auto;padding:0 0.6rem 0.7rem;border:0;pointer-events:none;font-family:var(--mono);font-size:0.65rem;letter-spacing:0.14em;text-transform:uppercase;color:rgba(255,255,255,0.5);}
+  .nav-tools-toggle .nav-ic,.nav-tools-toggle .nav-chev{display:none;}
+  .nav-tools-menu{display:grid;position:static;transform:none;width:auto;grid-template-columns:1fr 1fr;gap:0.5rem;padding:0;background:none;border-radius:0;box-shadow:none;}
+  .nav-tools-menu .nav-tab{grid-template-columns:34px 1fr;column-gap:0.7rem;padding:0.75rem;background:rgba(255,255,255,0.05);color:#fff;}
+  .nav-tools-menu .nav-tab:hover{background:rgba(255,255,255,0.09);}
+  .nav-tools-menu .nav-tab.active{background:rgba(255,255,255,0.1);box-shadow:inset 0 0 0 1px var(--orange-mid);}
+  .nav-tools-menu .nav-ic{width:34px;height:34px;padding:7px;background:rgba(255,255,255,0.08);color:#9fd3b2;}
+  .nav-tools-menu .nav-tab span{font-size:0.95rem;}
+  .nav-tools-menu .nav-tab small{font-size:0.6rem;color:rgba(255,255,255,0.55);}
 }
+@media(max-width:360px){.nav-tools-menu{grid-template-columns:1fr;}}
 
 /* Splash — full-screen photo hero. Scrolling (or picking a tool) slides it up to
    nothing, leaving the header as the only bar. */
@@ -91,7 +122,7 @@ body.at-home{overflow:hidden;}
 #splashHero{--hero-photo:url('/static/hero/fleshwick-valley-2400.jpg');flex:1 0 auto;display:flex;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(10,22,15,0.55) 0%,rgba(10,22,15,0.1) 30%,rgba(10,22,15,0.85) 100%),var(--hero-photo) center 55%/cover no-repeat;background-attachment:scroll,fixed;transition:opacity 0.2s ease;}
 @media(max-width:760px){#splashHero{--hero-photo:url('/static/hero/fleshwick-valley-1200.jpg');}}
 #splash.collapsed #splashHero{opacity:0;pointer-events:none;flex:1 1 0;min-height:0;}
-.hero{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:2rem;padding:calc(64px + 4rem) 2rem 2.5rem;color:#fff;}
+.hero{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:clamp(2.5rem,10vh,6rem);padding:calc(64px + 4rem) 2rem 2.5rem;color:#fff;}
 .hero h1{font-family:var(--serif);font-weight:400;font-size:clamp(2.5rem,6vw,4.6rem);line-height:1.02;letter-spacing:-0.025em;max-width:13ch;text-shadow:0 2px 24px rgba(0,0,0,0.25);}
 .hero h1 em{font-style:italic;color:#bfe3cc;}
 .hero-lede{margin-top:1rem;font-size:1.08rem;line-height:1.6;max-width:48ch;color:rgba(255,255,255,0.88);}
@@ -112,7 +143,7 @@ body.at-home{overflow:hidden;}
   .hero-tool:nth-child(n+3){border-top:1px solid rgba(255,255,255,0.14);}
 }
 @media(max-width:520px){
-  .hero{gap:1.5rem;padding:calc(64px + 2.5rem) 1.25rem 1.25rem;}
+  .hero{gap:clamp(1.75rem,6vh,3rem);padding:calc(64px + 2.5rem) 1.25rem 1.25rem;}
   .hero h1{font-size:clamp(2.3rem,11vw,2.9rem);}
   .hero-lede{font-size:0.98rem;}
   .hero-tool{padding:0.85rem 0.9rem;column-gap:0.65rem;}
@@ -372,13 +403,18 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
     </a>
     <div class="header-right">
       <nav class="site-nav" id="siteNav" aria-label="Site">
-        <button class="nav-tab" data-tab="about" data-i18n="tab.home" onclick="goHome()">Home</button>
-        <button class="nav-tab nav-group-start active" data-tab="speak" data-i18n="tab.speak" onclick="selectSplashTab('speak')">Speak</button>
-        <button class="nav-tab" data-tab="listen" data-i18n="tab.listen" onclick="selectSplashTab('listen')">Listen</button>
-        <button class="nav-tab" data-tab="translate" data-i18n="tab.translate" onclick="selectSplashTab('translate')">Translate</button>
-        <button class="nav-tab" data-tab="timestamp" data-i18n="tab.timestamp" onclick="selectSplashTab('timestamp')">Timestamp</button>
-        <button class="nav-tab nav-group-start" data-tab="blog" data-i18n="tab.blog" onclick="selectSplashTab('blog')">Blog</button>
-        <button class="nav-tab" data-tab="feedback" data-i18n="tab.feedback" onclick="selectSplashTab('feedback')">Feedback</button>
+        <button class="nav-tab" data-tab="about" onclick="goHome()"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/></svg><span data-i18n="tab.home">Home</span></button>
+        <div class="nav-tools">
+          <button class="nav-tools-toggle" type="button" aria-haspopup="true" aria-expanded="false"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5a4.5 4.5 0 0 0-4.2 6.1L4.5 16.9a1.9 1.9 0 0 0 2.6 2.6l6.3-6.3A4.5 4.5 0 0 0 19.5 9l-2.7 2.7-2.6-.6-.6-2.6L16.3 5.8A4.5 4.5 0 0 0 15 4.5z"/></svg><span data-i18n="tab.tools">Tools</span><svg class="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+          <div class="nav-tools-menu">
+            <button class="nav-tab active" data-tab="speak" onclick="selectSplashTab('speak')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg><span data-i18n="tab.speak">Speak</span><small>Text &rarr; Speech</small></button>
+            <button class="nav-tab" data-tab="listen" onclick="selectSplashTab('listen')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg><span data-i18n="tab.listen">Listen</span><small>Speech &rarr; Text</small></button>
+            <button class="nav-tab" data-tab="translate" onclick="selectSplashTab('translate')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-3.5-3.5"/><path d="M20 16H5l3.5 3.5"/></svg><span data-i18n="tab.translate">Translate</span><small>Manx &harr; English</small></button>
+            <button class="nav-tab" data-tab="timestamp" onclick="selectSplashTab('timestamp')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 9v6M16 5v14M20 10v4"/></svg><span data-i18n="tab.timestamp">Timestamp</span><small>Audio + Text</small></button>
+          </div>
+        </div>
+        <button class="nav-tab nav-group-start" data-tab="blog" onclick="selectSplashTab('blog')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h9l3 3v13H6z"/><path d="M9 11h6M9 15h4"/></svg><span data-i18n="tab.blog">Blog</span></button>
+        <button class="nav-tab" data-tab="feedback" onclick="selectSplashTab('feedback')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9.5L5 19.5V16H4z"/></svg><span data-i18n="tab.feedback">Feedback</span></button>
       </nav>
       <div class="lang-switch" role="group" aria-label="Language">
         <button class="lang-flag active" data-lang="en" title="English" onclick="setLang('en')"><img src="/static/UK.png" alt="English"></button>
@@ -735,6 +771,7 @@ const T = {
     'hero.h1':            'AI tools for the<br><em>Manx language</em>',
     'hero.p':             'Speech synthesis, recognition, and translation, built to help preserve and promote Gaelg in the digital age.',
     'tab.home':           'Home',
+    'tab.tools':          'Tools',
     'tab.speak':          'Speak',
     'tab.listen':         'Listen',
     'tab.translate':      'Translate',
@@ -1660,6 +1697,19 @@ function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replac
       showResult(`<div class="error-msg">⚠ ${escHtml(err.message || 'Upload failed.')}</div>`, true);
     }
   });
+})();
+</script>
+<script>
+// Header Tools menu: opens on click (desktop); closes on picking a tool, clicking
+// elsewhere or Escape. On phones the menu is always laid out inside the hamburger panel.
+(() => {
+  const tools = document.querySelector('.nav-tools');
+  const toggle = tools.querySelector('.nav-tools-toggle');
+  const setOpen = open => { tools.classList.toggle('open', open); toggle.setAttribute('aria-expanded', open); };
+  toggle.addEventListener('click', e => { e.stopPropagation(); setOpen(!tools.classList.contains('open')); });
+  tools.querySelectorAll('.nav-tab').forEach(b => b.addEventListener('click', () => setOpen(false)));
+  document.addEventListener('click', e => { if (!tools.contains(e.target)) setOpen(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
 })();
 </script>
 </body>
