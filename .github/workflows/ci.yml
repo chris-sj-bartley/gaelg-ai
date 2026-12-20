@@ -56,7 +56,9 @@ jobs:
         run: |
           test -s frontend/index.html
           grep -q "</html>" frontend/index.html
-          grep -q "API_BASE" frontend/index.html
+          test -s frontend/app.css
+          test -s frontend/app.js
+          grep -q "API_BASE" frontend/app.js
           # TLS material and editor backups must never be committed
           ! ls frontend/*.pem frontend/*.save 2>/dev/null
 
