@@ -1,6 +1,6 @@
 """
 Manx Language Web Platform — FastAPI Backend
-TTS: Grad-TTS + HiFi-GAN (graphemic)        — cuda:0, loaded at startup
+TTS: Orry (Matcha-TTS + Vocos ONNX)         — CPU,    loaded at startup
 ASR: Whisper-large-v3 fine-tuned on Manx    — cuda:1, loaded at startup
 MT:  NLLB-200 distilled 600M (gv2en/en2gv)  — cuda:0, loaded at startup
 """
@@ -14,8 +14,6 @@ from pathlib import Path
 import asyncio
 import uuid
 import os
-import sys
-import json
 import tempfile
 import logging
 import logging.handlers
@@ -125,23 +123,6 @@ def record_request(tech: str):
 # Configuration
 # ---------------------------------------------------------------------------
 
-GRADTTS_ROOT = os.environ.get(
-    "GRADTTS_ROOT",
-    "/exp/exp1/acp24csb/model_instances/Grad-TTS_graphemic"
-)
-GRAD_TTS_CKPT = os.environ.get(
-    "GRAD_TTS_CKPT",
-    "/exp/exp1/acp24csb/model_instances/Grad-TTS_graphemic/checkpts/manx-22k.pt"
-)
-HIFIGAN_CKPT = os.environ.get(
-    "HIFIGAN_CKPT",
-    os.path.join(GRADTTS_ROOT, "checkpts", "hifigan.pt")
-)
-HIFIGAN_CONFIG = os.environ.get(
-    "HIFIGAN_CONFIG",
-    os.path.join(GRADTTS_ROOT, "checkpts", "hifigan-config.json")
-)
-
 OUTPUT_DIR = os.environ.get("OUTPUT_DIR", "./outputs")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
@@ -167,35 +148,16 @@ NLLB_DEVICE = os.environ.get("NLLB_DEVICE", "cuda:0")
 
 HF_HOME = os.environ.get("HF_HOME", "/exp/exp1/acp24csb/hf_cache")
 
-# Voice converter (kNN-VC — WavLM + HiFi-GAN, runs on cuda:1)
-VC_ROOT = os.environ.get(
-    "VC_ROOT",
-    "/exp/exp1/acp24csb/model_instances/voice_converter"
-)
-VC_DEVICE = os.environ.get("VC_DEVICE", "cuda:0")
-sys.path.insert(0, VC_ROOT)
-from converter import load_models as vc_load_models, convert as vc_convert
-
-# Orry v2 is the platform's primary voice; v1 remains selectable as a fallback.
+# Orry is the platform's only synthesis voice (docs/adr/0003-orry-is-the-only-voice.md).
 ORRY_RELEASE_DIR = os.environ.get(
     "ORRY_RELEASE_DIR", "/exp/exp1/acp24csb/model_instances/orry-0.2.0"
 )
 ORRY_TTS_ENABLED = os.environ.get("ORRY_TTS_ENABLED", "true").lower() == "true"
 orry_engine = None
 
-# Add Grad-TTS graphemic modules to path
-sys.path.insert(0, GRADTTS_ROOT)
-sys.path.insert(0, os.path.join(GRADTTS_ROOT, "hifi-gan"))
-
 # ---------------------------------------------------------------------------
 # Model globals and status tracking
 # ---------------------------------------------------------------------------
-
-# TTS
-generator   = None
-vocoder     = None
-tts_device  = None
-_symbols    = None
 
 # ASR
 whisper_model     = None
@@ -212,12 +174,10 @@ nllb_models     = {}  # {"gv2en": model,     "en2gv": model}
 
 # Model loading status tracking (for graceful degradation)
 model_status = {
-    "tts": False,
-    "tts_orry": False,
+    "tts": False,   # Orry
     "asr": False,
     "asr_en": False,
     "mt": False,
-    "vc": False,
 }
 model_errors = {}
 
@@ -282,7 +242,6 @@ GPU_MEMORY_WARNING_PERCENT = int(os.environ.get("GPU_MEMORY_WARNING_PERCENT", "8
 SYNTHESIZE_TIMEOUT_SECONDS = int(os.environ.get("SYNTHESIZE_TIMEOUT_SECONDS", "30"))  # Max 30 seconds for TTS
 TRANSCRIBE_TIMEOUT_SECONDS = int(os.environ.get("TRANSCRIBE_TIMEOUT_SECONDS", "120"))  # Max 2 minutes for ASR
 TRANSLATE_TIMEOUT_SECONDS = int(os.environ.get("TRANSLATE_TIMEOUT_SECONDS", "30"))  # Max 30 seconds for MT
-CONVERT_TIMEOUT_SECONDS = int(os.environ.get("CONVERT_TIMEOUT_SECONDS", "30"))  # Max 30 seconds for VC
 
 # Disk space checks
 MIN_DISK_FREE_MB = int(os.environ.get("MIN_DISK_FREE_MB", "100"))  # Require 100 MB free before synthesis
@@ -390,48 +349,6 @@ def log_gpu_memory(device_ids=[0, 1], prefix=""):
 # Model loaders
 # ---------------------------------------------------------------------------
 
-def load_tts():
-    global generator, vocoder, tts_device, _symbols
-
-    import torch
-    import params
-    from model import GradTTS
-    from text.symbols import symbols as sym
-    from env import AttrDict
-    from models import Generator as HiFiGAN
-
-    _symbols   = sym
-    tts_device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-    logger.info(f"TTS device: {tts_device}")
-
-    logger.info("Loading Grad-TTS (Manx graphemic)...")
-    generator = GradTTS(
-        len(sym) + 1,
-        params.n_spks, params.spk_emb_dim,
-        params.n_enc_channels, params.filter_channels,
-        params.filter_channels_dp, params.n_heads, params.n_enc_layers,
-        params.enc_kernel, params.enc_dropout, params.window_size,
-        params.n_feats, params.dec_dim,
-        params.beta_min, params.beta_max, params.pe_scale,
-    )
-    generator.load_state_dict(
-        torch.load(GRAD_TTS_CKPT, map_location=lambda loc, storage: loc)
-    )
-    generator.to(tts_device).eval()
-    logger.info(f"Grad-TTS loaded ({generator.nparams:,} params)")
-
-    logger.info("Loading HiFi-GAN vocoder...")
-    with open(HIFIGAN_CONFIG) as f:
-        h = AttrDict(json.load(f))
-    vocoder = HiFiGAN(h)
-    vocoder.load_state_dict(
-        torch.load(HIFIGAN_CKPT, map_location=lambda loc, storage: loc)["generator"]
-    )
-    vocoder.to(tts_device).eval()
-    vocoder.remove_weight_norm()
-    logger.info("HiFi-GAN loaded — ready")
-
-
 def load_asr():
     global whisper_model, whisper_processor
 
@@ -533,59 +450,14 @@ def load_mt():
 # Inference helpers
 # ---------------------------------------------------------------------------
 
-def synthesize_text(text: str, output_path: str, speed: float = 1.0, record: bool = True):
-    if generator is None or vocoder is None:
-        raise RuntimeError("TTS models not loaded")
-    import torch
-    import numpy as np
-    from scipy.io.wavfile import write as wav_write
-    from text import text_to_sequence
-    from utils import intersperse
-
-    sequence = text_to_sequence(text, dictionary=None)
-    x = torch.LongTensor(intersperse(sequence, len(_symbols))).to(tts_device).unsqueeze(0)
-    x_lengths = torch.LongTensor([x.shape[-1]]).to(tts_device)
-
-    with torch.no_grad():
-        y_enc, y_dec, attn = generator.forward(
-            x, x_lengths,
-            n_timesteps=10,
-            temperature=1.5,
-            stoc=False,
-            spk=None,
-            length_scale=1.0 / speed,  # smaller = faster; speed 1.0 = 100%
-        )
-        audio = (
-            vocoder.forward(y_dec)
-            .cpu().squeeze().clamp(-1, 1).numpy() * 32768
-        ).astype(np.int16)
-
-    wav_write(output_path, 22050, audio)
-    logger.info(f"Synthesised: {len(text)} chars → {output_path}")
-    if record:
-        record_request("tts")
-
-
-def synthesize_orry_text(text: str, output_path: str, speed: float = 1.0):
-    """Synthesize Orry Manx chunks and legacy-convert any English spans."""
+def synthesize_text(text: str, output_path: str, speed: float = 1.0):
+    """Speak text (Manx and any English spans) with Orry and write a 16-bit WAV."""
     if orry_engine is None:
         raise RuntimeError("Orry model is not loaded")
     import numpy as np
     from scipy.io.wavfile import write as wav_write
 
-    def legacy_english(text_part, path):
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as src:
-            src_path = src.name
-        try:
-            synthesize_text(text_part, src_path, speed, record=False)
-            vc_convert(src_path, path, "male")
-        finally:
-            if os.path.exists(src_path):
-                os.unlink(src_path)
-
-    audio, sample_rate = orry_engine.synthesize(
-        text, speed, english_synthesizer=legacy_english
-    )
+    audio, sample_rate = orry_engine.synthesize(text, speed)
     pcm = (np.clip(audio, -1, 1) * 32767).astype(np.int16)
     wav_write(output_path, sample_rate, pcm)
     logger.info("Orry synthesized %d chars → %s", len(text), output_path)
@@ -723,7 +595,6 @@ app = FastAPI(title="Manx Language Platform", version="0.2.0")
 tts_sem = asyncio.Semaphore(1)
 asr_sem = asyncio.Semaphore(1)
 mt_sem  = asyncio.Semaphore(1)
-vc_sem  = asyncio.Semaphore(1)
 
 app.add_middleware(
     CORSMiddleware,
@@ -747,21 +618,10 @@ async def startup():
     # Log initial GPU memory state
     log_gpu_memory([0, 1], prefix="Initial ")
 
-    # Load TTS
-    try:
-        load_tts()
-        model_status["tts"] = True
-        logger.info("✓ TTS loaded successfully")
-        log_gpu_memory([0], prefix="After TTS: ")
-    except Exception as e:
-        model_status["tts"] = False
-        model_errors["tts"] = str(e)
-        logger.exception("✗ TTS failed to load")
-
-    # Load Orry independently. An absent or invalid release leaves v1 available.
+    # Load Orry, the only synthesis voice.
     if not ORRY_TTS_ENABLED:
-        model_status["tts_orry"] = False
-        model_errors["tts_orry"] = "Orry TTS is disabled by configuration"
+        model_status["tts"] = False
+        model_errors["tts"] = "Orry TTS is disabled by configuration"
         logger.info("Orry TTS disabled by configuration")
     else:
         try:
@@ -769,21 +629,21 @@ async def startup():
             orry_engine = OrryEngine(
                 ORRY_RELEASE_DIR, threads=int(os.environ.get("ORRY_ONNX_THREADS", "1"))
             )
-            model_status["tts_orry"] = True
+            model_status["tts"] = True
             logger.info("✓ Orry 0.2.0 loaded from %s", ORRY_RELEASE_DIR)
             if os.environ.get("SKIP_ORRY_WARMUP", "false").lower() != "true":
                 with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as warm_file:
                     orry_warm_path = warm_file.name
                 try:
-                    synthesize_orry_text("Fastyr mie", orry_warm_path)
+                    synthesize_text("Fastyr mie", orry_warm_path)
                     logger.info("✓ Orry warm-up complete")
                 finally:
                     if os.path.exists(orry_warm_path):
                         os.unlink(orry_warm_path)
         except Exception as e:
-            model_status["tts_orry"] = False
-            model_errors["tts_orry"] = str(e)
-            logger.exception("✗ Orry failed to load; v1 remains the default")
+            model_status["tts"] = False
+            model_errors["tts"] = str(e)
+            logger.exception("✗ Orry failed to load")
 
     # Load ASR
     try:
@@ -817,35 +677,9 @@ async def startup():
         model_errors["mt"] = str(e)
         logger.exception("✗ MT failed to load")
 
-    # Load VC
-    try:
-        vc_load_models(device=VC_DEVICE)
-        model_status["vc"] = True
-        logger.info("✓ Voice conversion loaded successfully")
-        log_gpu_memory([0], prefix="After VC: ")
-    except Exception as e:
-        model_status["vc"] = False
-        model_errors["vc"] = str(e)
-        logger.exception("✗ Voice conversion failed to load")
-
     # Check if at least TTS is available (minimum viable service)
     if not model_status["tts"]:
         logger.warning("⚠️  TTS unavailable — synthesize endpoint will not work")
-
-    # Warm-up TTS (optional — skip via SKIP_TTS_WARMUP=true)
-    if model_status["tts"] and os.environ.get("SKIP_TTS_WARMUP", "false").lower() != "true":
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as _f:
-            _tmp = _f.name
-        try:
-            synthesize_text("Fastyr mie", _tmp, record=False)
-            logger.info("✓ TTS warm-up complete")
-        except Exception:
-            logger.warning("⚠️  TTS warm-up failed — first request may be slower")
-        finally:
-            if os.path.exists(_tmp):
-                os.unlink(_tmp)
-    elif os.environ.get("SKIP_TTS_WARMUP", "false").lower() == "true":
-        logger.info("TTS warm-up skipped (SKIP_TTS_WARMUP=true)")
 
     # Verify OUTPUT_DIR is writable before serving any requests
     try:
@@ -898,11 +732,9 @@ async def shutdown():
 
 class SynthesizeRequest(BaseModel):
     text: str
-    engine: str = "orry"  # v1 remains available as an explicit fallback
-    gender: str = "male"  # "male" or "female" — both anonymised via mandatory kNN-VC (privacy protection)
     speed: float = 1.0  # synthesis speed multiplier; 1.0 = 100%, clamped to 0.5–1.5 (50–150%)
     class Config:
-        json_schema_extra = {"example": {"text": "Fastyr mie, kys t'ou?", "gender": "male"}}
+        json_schema_extra = {"example": {"text": "Fastyr mie, kys t'ou?", "speed": 1.0}}
 
 
 @app.get("/health")
@@ -952,15 +784,10 @@ async def synthesize(req: SynthesizeRequest, request: Request):
             headers={"Retry-After": str(retry_after)},
         )
 
-    if req.engine not in ("v1", "orry"):
-        raise HTTPException(status_code=400, detail="engine must be 'v1' or 'orry'.")
-    status_key = "tts_orry" if req.engine == "orry" else "tts"
-
-    # Check if the requested engine is available
-    if not model_status[status_key]:
+    if not model_status["tts"]:
         raise HTTPException(
             status_code=503,
-            detail=f"{req.engine} TTS unavailable: {model_errors.get(status_key, 'unknown error')}"
+            detail=f"TTS unavailable: {model_errors.get('tts', 'unknown error')}"
         )
 
     # Check disk space before synthesis
@@ -976,27 +803,16 @@ async def synthesize(req: SynthesizeRequest, request: Request):
         raise HTTPException(status_code=400, detail="Text must not be empty.")
     if len(text) > 500:
         raise HTTPException(status_code=400, detail="Text too long (max 500 chars).")
-    if req.engine == "v1" and req.gender not in ("male", "female"):
-        raise HTTPException(status_code=400, detail="gender must be 'male' or 'female'.")
     speed = max(0.5, min(1.5, req.speed))  # clamp to supported 50–150% range
 
     filename    = f"{uuid.uuid4().hex}.wav"
     output_path = os.path.join(OUTPUT_DIR, filename)
     loop        = asyncio.get_running_loop()
 
-    # v1 still requires its privacy voice conversion. Orry has no conversion stage.
-    if req.engine == "v1" and not model_status["vc"]:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Voice conversion model unavailable: {model_errors.get('vc', 'unknown error')}"
-        )
-
-    # Synthesis. Orry delegates English spans to the legacy anonymised male path.
     async with tts_sem:
         try:
-            synth_fn = synthesize_text if req.engine == "v1" else synthesize_orry_text
             await asyncio.wait_for(
-                loop.run_in_executor(None, synth_fn, text, output_path, speed),
+                loop.run_in_executor(None, synthesize_text, text, output_path, speed),
                 timeout=SYNTHESIZE_TIMEOUT_SECONDS
             )
         except asyncio.TimeoutError:
@@ -1010,31 +826,8 @@ async def synthesize(req: SynthesizeRequest, request: Request):
                 os.unlink(output_path)
             raise HTTPException(status_code=500, detail=f"Synthesis error: {e}")
 
-    if req.engine == "orry":
-        record_request("tts")
-        return {"audio_url": f"/audio/{filename}", "filename": filename, "voice": "Orry"}
-
-    # Voice conversion is MANDATORY for ALL v1 requests (privacy protection)
-    # The original Grad-TTS output is recognizable and must NEVER be returned
-    async with vc_sem:
-        try:
-            await asyncio.wait_for(
-                loop.run_in_executor(None, vc_convert, output_path, output_path, req.gender),
-                timeout=CONVERT_TIMEOUT_SECONDS
-            )
-            logger.info(f"Voice conversion complete ({req.gender})")
-        except asyncio.TimeoutError:
-            logger.exception(f"Voice conversion timeout (>{CONVERT_TIMEOUT_SECONDS}s)")
-            if os.path.exists(output_path):
-                os.unlink(output_path)
-            raise HTTPException(status_code=504, detail=f"Voice conversion timeout (max {CONVERT_TIMEOUT_SECONDS}s)")
-        except Exception as e:
-            logger.exception("Voice conversion failed")
-            if os.path.exists(output_path):
-                os.unlink(output_path)
-            raise HTTPException(status_code=500, detail=f"Voice conversion error: {e}")
-
-    return {"audio_url": f"/audio/{filename}", "filename": filename}
+    record_request("tts")
+    return {"audio_url": f"/audio/{filename}", "filename": filename, "voice": "Orry"}
 
 
 @app.get("/audio/{filename}")

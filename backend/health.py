@@ -3,18 +3,15 @@
 /health feeds healthcheck.sh, which restarts the service whenever it reports
 "unhealthy". So an engine may count only if it is switched on: a disabled
 engine that can never load would otherwise cause a restart every minute.
-
-v1 TTS and voice conversion are always required. They serve the explicit v1
-fallback, and Orry routes every English span through them (ADR 0001), so
-Orry requests containing English fail without them.
+Orry ("tts") is the only switchable engine (ORRY_TTS_ENABLED).
 """
 
-ALWAYS_REQUIRED = ("tts", "vc", "asr", "asr_en", "mt")
+ALWAYS_REQUIRED = ("asr", "asr_en", "mt")
 
 
 def required_engines(orry_enabled):
     """Engines the service needs, given whether Orry is switched on."""
-    return ALWAYS_REQUIRED + (("tts_orry",) if orry_enabled else ())
+    return (("tts",) if orry_enabled else ()) + ALWAYS_REQUIRED
 
 
 def health_report(model_status, orry_enabled):
