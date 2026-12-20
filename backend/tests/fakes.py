@@ -22,14 +22,15 @@ class FakeSynthesizer(Synthesizer):
 
 
 class FakeTranscriber(Transcriber):
-    def __init__(self, transcript="moghrey mie"):
+    def __init__(self, transcript="moghrey mie", delay=0.0):
         super().__init__()
-        self.transcript = transcript
+        self.transcript, self.delay = transcript, delay
 
     def load(self):
         pass
 
     def transcribe(self, audio_path):
+        time.sleep(self.delay)
         return self.transcript
 
 
