@@ -69,7 +69,7 @@ body.at-home .site-nav,body.at-home .hamburger{opacity:0;visibility:hidden;}
 .hamburger .ham-close{display:none;}
 .site-header.nav-open .hamburger .ham-open{display:none;}
 .site-header.nav-open .hamburger .ham-close{display:inline;}
-@media(max-width:960px){
+@media(max-width:1060px){
   .header-inner{padding:0 1.25rem;}
   .header-right{gap:0.75rem;}
   .hamburger{display:inline-flex;}
@@ -372,7 +372,8 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
     </a>
     <div class="header-right">
       <nav class="site-nav" id="siteNav" aria-label="Site">
-        <button class="nav-tab active" data-tab="speak" data-i18n="tab.speak" onclick="selectSplashTab('speak')">Speak</button>
+        <button class="nav-tab" data-tab="about" data-i18n="tab.home" onclick="goHome()">Home</button>
+        <button class="nav-tab nav-group-start active" data-tab="speak" data-i18n="tab.speak" onclick="selectSplashTab('speak')">Speak</button>
         <button class="nav-tab" data-tab="listen" data-i18n="tab.listen" onclick="selectSplashTab('listen')">Listen</button>
         <button class="nav-tab" data-tab="translate" data-i18n="tab.translate" onclick="selectSplashTab('translate')">Translate</button>
         <button class="nav-tab" data-tab="timestamp" data-i18n="tab.timestamp" onclick="selectSplashTab('timestamp')">Timestamp</button>
@@ -733,6 +734,7 @@ const T = {
   en: {
     'hero.h1':            'AI tools for the<br><em>Manx language</em>',
     'hero.p':             'Speech synthesis, recognition, and translation, built to help preserve and promote Gaelg in the digital age.',
+    'tab.home':           'Home',
     'tab.speak':          'Speak',
     'tab.listen':         'Listen',
     'tab.translate':      'Translate',
@@ -901,28 +903,20 @@ function collapseHeroToAbout() {
 }
 function expandHero() { heroToggleAt = Date.now(); showHome(); }
 
-// A trackpad flick fires a long burst of wheel events (the momentum tail keeps
-// coming well after the finger lifts). A Home⇄About transition fires only on the
-// start of a gesture (a pause, or a change of direction), then wheel input is held
-// for TRANSITION_LOCK ms while the hero slides; after that scrolling is native
-// again, even if the same flick is still producing events.
-const GESTURE_GAP = 200, TRANSITION_LOCK = 650;
-let lastWheelTs = 0, lastWheelDir = 0, lockUntil = 0;
+// Hero ⇄ About is continuous with ordinary scrolling, in both directions: keep
+// scrolling down at the bottom of the hero and it lifts onto About; keep scrolling
+// up past the top of About and it comes back down — within the same trackpad flick,
+// no pause needed. Wheel input is held only while the hero slides (TRANSITION_LOCK
+// ms), so the flick's momentum can't immediately undo the transition it caused.
+const TRANSITION_LOCK = 650;
+let lockUntil = 0;
 window.addEventListener('wheel', e => {
-  const now = Date.now(), dir = Math.sign(e.deltaY);
-  const gestureStart = now - lastWheelTs > GESTURE_GAP || dir !== lastWheelDir;
-  lastWheelTs = now; lastWheelDir = dir;
-
+  const now = Date.now();
   if (now < lockUntil) { e.preventDefault(); return; }   // hero still sliding
-  if (!gestureStart) return;                              // mid-gesture: scroll natively
-
-  // Down at the hero's bottom → reveal About, pinned at its top.
-  if (heroShown() && dir > 0 && heroAtBottom()) {
-    e.preventDefault(); collapseHeroToAbout(); lockUntil = now + TRANSITION_LOCK; return;
-  }
-  // Up at the very top of About → bring the hero back down.
-  if (homeShowsAbout() && dir < 0 && window.scrollY === 0) {
-    e.preventDefault(); expandHero(); lockUntil = now + TRANSITION_LOCK; return;
+  if (heroShown() && e.deltaY > 0 && heroAtBottom()) {
+    e.preventDefault(); collapseHeroToAbout(); lockUntil = now + TRANSITION_LOCK;
+  } else if (homeShowsAbout() && e.deltaY < 0 && window.scrollY === 0) {
+    e.preventDefault(); expandHero(); lockUntil = now + TRANSITION_LOCK;
   }
 }, {passive:false});
 let heroTouchY = null;
@@ -1147,7 +1141,7 @@ routeFromHash();
     else if(f.publisher) venue=esc(f.publisher);
     else if(f.howpublished) venue=esc(f.howpublished);
     const url=f.url || (f.doi?('https://doi.org/'+f.doi):'');
-    const label=/arxiv/i.test(url)?'View on arXiv':(/doi\.org/i.test(url)?'DOI':'Read');
+    const label=/arxiv/i.test(url)?'View on arXiv':/isca-archive/i.test(url)?'View on ISCA Archive':(/doi\.org/i.test(url)?'DOI':'Read');
     const link=url?`<a class="pub-link" href="${esc(url)}" target="_blank" rel="noopener">${label} ↗</a>`:'';
     return `<li class="pub-item">${authors}${year}. <em>${title}</em>.${venue?' '+venue+'.':''}${link?'<br>'+link:''}</li>`;
   }
