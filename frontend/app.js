@@ -238,7 +238,7 @@ function setHeroProgress(value) {
 window.addEventListener('resize', () => setHeroProgress(heroProgress));
 function heroAtBottom() { return splash.scrollTop + splash.clientHeight >= splash.scrollHeight - 2; }
 function adjustHeroProgress(delta) {
-  if (!location.hash && delta && ((delta > 0 && (heroProgress > 0 || heroAtBottom())) || (delta < 0 && heroProgress > 0 && (heroProgress < 1 || window.scrollY === 0)))) {
+  if (!location.hash && delta && ((delta > 0 && heroProgress < 1 && (heroProgress > 0 || heroAtBottom())) || (delta < 0 && heroProgress > 0 && (heroProgress < 1 || window.scrollY === 0)))) {
     setHeroProgress(heroProgress + delta * HERO_SCROLL_SCALE);
     return true;
   }
