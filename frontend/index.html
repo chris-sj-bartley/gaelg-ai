@@ -41,9 +41,11 @@ html{scroll-behavior:smooth;}
 body{font-family:var(--sans);background:var(--paper);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;}
 
 /* The hairline is a shadow, not a border: a border would add a 65th pixel of layout
-   height, pushing .content-bg-wrap 1px below where #splash (fixed at top:64px) ends
-   and exposing a sliver of page background under the hero. */
-.site-header{position:sticky;top:0;z-index:100;background:var(--accent);box-shadow:0 1px 0 rgba(255,255,255,0.06),0 2px 16px rgba(0,0,0,0.12);}
+   height, pushing the page content 1px down under the header. Over the hero the header
+   is transparent (just the wordmark and language switch on the photo); it turns solid
+   green as the hero lifts. */
+.site-header{position:sticky;top:0;z-index:100;background-color:var(--accent);box-shadow:0 1px 0 rgba(255,255,255,0.06),0 2px 16px rgba(0,0,0,0.12);transition:background-color 0.45s ease,box-shadow 0.45s ease;}
+body.at-home .site-header{background-color:transparent;box-shadow:none;}
 .header-inner{max-width:1100px;margin:0 auto;padding:0 2rem;height:64px;display:flex;align-items:center;justify-content:space-between;}
 .wordmark{font-family:var(--serif);font-size:1.7rem;letter-spacing:-0.02em;color:#fff;line-height:1;text-decoration:none;display:flex;align-items:center;gap:0.55rem;}
 .wordmark em{font-style:italic;color:#9fd3b2;}
@@ -82,15 +84,15 @@ body.at-home .site-nav,body.at-home .hamburger{opacity:0;visibility:hidden;}
 
 /* Splash — full-screen photo hero. Scrolling (or picking a tool) slides it up to
    nothing, leaving the header as the only bar. */
-#splash{position:fixed;top:64px;left:0;right:0;height:calc(100vh - 64px);height:calc(100dvh - 64px);background:#13261b;z-index:90;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;transition:height 0.55s cubic-bezier(0.4,0,0.2,1);}
+#splash{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;background:#13261b;z-index:90;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;transition:height 0.55s cubic-bezier(0.4,0,0.2,1);}
 #splash.collapsed{height:0;overflow:hidden;}
 body.at-home{overflow:hidden;}
 
 /* Photo: James Qualtrough, Unsplash License (free to use, no attribution required). */
-#splashHero{--hero-photo:url('/static/hero/fleshwick-valley-2400.jpg');flex:1 0 auto;display:flex;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(10,22,15,0.4) 0%,rgba(10,22,15,0.1) 35%,rgba(10,22,15,0.85) 100%),var(--hero-photo) center 55%/cover no-repeat;transition:opacity 0.2s ease;}
+#splashHero{--hero-photo:url('/static/hero/fleshwick-valley-2400.jpg');flex:1 0 auto;display:flex;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(10,22,15,0.55) 0%,rgba(10,22,15,0.1) 30%,rgba(10,22,15,0.85) 100%),var(--hero-photo) center 55%/cover no-repeat;transition:opacity 0.2s ease;}
 @media(max-width:760px){#splashHero{--hero-photo:url('/static/hero/fleshwick-valley-1200.jpg');}}
 #splash.collapsed #splashHero{opacity:0;pointer-events:none;flex:1 1 0;min-height:0;}
-.hero{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:2rem;padding:4rem 2rem 2.5rem;color:#fff;}
+.hero{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:2rem;padding:calc(64px + 4rem) 2rem 2.5rem;color:#fff;}
 .hero h1{font-family:var(--serif);font-weight:400;font-size:clamp(2.5rem,6vw,4.6rem);line-height:1.02;letter-spacing:-0.025em;max-width:13ch;text-shadow:0 2px 24px rgba(0,0,0,0.25);}
 .hero h1 em{font-style:italic;color:#bfe3cc;}
 .hero-lede{margin-top:1rem;font-size:1.08rem;line-height:1.6;max-width:48ch;color:rgba(255,255,255,0.88);}
@@ -102,7 +104,7 @@ body.at-home{overflow:hidden;}
 .hero-tool svg{grid-row:1/3;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:0.9;}
 .hero-tool strong{font-weight:500;font-size:1rem;}
 .hero-tool small{font-family:var(--mono);font-size:0.68rem;letter-spacing:0.06em;color:rgba(255,255,255,0.65);white-space:nowrap;}
-.hero-credit{position:absolute;right:1.25rem;top:1rem;font-family:var(--mono);font-size:0.62rem;letter-spacing:0.06em;color:rgba(255,255,255,0.6);text-decoration:none;}
+.hero-credit{position:absolute;right:1.25rem;top:calc(64px + 1rem);font-family:var(--mono);font-size:0.62rem;letter-spacing:0.06em;color:rgba(255,255,255,0.6);text-decoration:none;}
 .hero-credit:hover{color:#fff;}
 /* Narrower screens: 2×2 tool grid, tighter type, then a single column on very small phones. */
 @media(max-width:860px){
@@ -111,12 +113,12 @@ body.at-home{overflow:hidden;}
   .hero-tool:nth-child(n+3){border-top:1px solid rgba(255,255,255,0.14);}
 }
 @media(max-width:520px){
-  .hero{gap:1.5rem;padding:3rem 1.25rem 1.25rem;}
+  .hero{gap:1.5rem;padding:calc(64px + 2.5rem) 1.25rem 1.25rem;}
   .hero h1{font-size:clamp(2.3rem,11vw,2.9rem);}
   .hero-lede{font-size:0.98rem;}
   .hero-tool{padding:0.85rem 0.9rem;column-gap:0.65rem;}
   .hero-tool svg{width:20px;height:20px;}
-  .hero-credit{right:1rem;top:0.75rem;}
+  .hero-credit{right:1rem;top:calc(64px + 0.75rem);}
 }
 @media(max-width:340px){
   .hero-tools{grid-template-columns:1fr;}
@@ -127,7 +129,8 @@ body.at-home{overflow:hidden;}
 #splashFooter a{color:rgba(255,255,255,0.55);text-decoration:underline;text-underline-offset:2px;}
 
 /* Flanking triskelions — sticky, vertically centred in visible cream area */
-.content-bg-wrap{background-image:url('/static/purt_charn.png');background-size:cover;background-position:center center;background-attachment:fixed;flex:1;}
+.content-bg-wrap{flex:1;}
+.content-bg-wrap::before{content:'';position:fixed;inset:0;z-index:-1;background:url('/static/purt_charn.png') center/cover no-repeat;}
 .content-wrap{display:flex;align-items:flex-start;max-width:1300px;margin:0 auto;width:100%;padding:3rem 1rem 6rem;}
 .flank{width:100px;flex-shrink:0;display:flex;justify-content:center;}
 .flank-inner{
@@ -336,6 +339,26 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
   .translate-grid > div:first-child{position:relative;}
   .translate-grid #translateCharCount{position:absolute;left:0.85rem;bottom:0.65rem;margin:0;}
 }
+</style>
+<!-- ── PROTOTYPE: page background behind the panels ─────────────────────────
+     Throwaway. ?bg=fleshwick|soft|illustration or the floating bar / ← →.
+     Never active on the live hosts. Fold the winner into .content-bg-wrap::before
+     and delete this block and the switcher at the end of <body>. -->
+<script>
+(() => {
+  const isLive = /(^|\.)gaelgai\.im$|shef\.ac\.uk$|^143\.167\.1\.55$/.test(location.hostname);
+  const v = new URLSearchParams(location.search).get('bg');
+  document.documentElement.dataset.bg = isLive ? 'illustration' : (['fleshwick','soft','illustration'].includes(v) ? v : 'fleshwick');
+})();
+</script>
+<style>
+:root[data-bg="fleshwick"] .content-bg-wrap::before{background:linear-gradient(rgba(19,38,27,0.18),rgba(19,38,27,0.18)),url('/static/hero/fleshwick-valley-2400.jpg') center 55%/cover no-repeat;}
+:root[data-bg="soft"] .content-bg-wrap::before{background:linear-gradient(rgba(245,240,232,0.2),rgba(245,240,232,0.2)),url('/static/hero/fleshwick-valley-1200.jpg') center 55%/cover no-repeat;filter:blur(14px) saturate(1.1);transform:scale(1.08);}
+@media(max-width:760px){:root[data-bg="fleshwick"] .content-bg-wrap::before{background-image:linear-gradient(rgba(19,38,27,0.18),rgba(19,38,27,0.18)),url('/static/hero/fleshwick-valley-1200.jpg');}}
+.proto-switch{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2000;display:flex;align-items:center;background:#111;color:#fff;border-radius:999px;padding:0.3rem;box-shadow:0 6px 24px rgba(0,0,0,0.35);font:500 0.75rem var(--mono);}
+.proto-switch button{all:unset;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;}
+.proto-switch button:hover{background:#333;}
+.proto-switch span{min-width:12rem;padding:0 0.5rem;text-align:center;white-space:nowrap;}
 </style>
 </head>
 <body>
@@ -1671,6 +1694,35 @@ function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replac
       showResult(`<div class="error-msg">⚠ ${escHtml(err.message || 'Upload failed.')}</div>`, true);
     }
   });
+})();
+</script>
+<script>
+// PROTOTYPE: background switcher (see the note in <head>).
+(() => {
+  if (/(^|\.)gaelgai\.im$|shef\.ac\.uk$|^143\.167\.1\.55$/.test(location.hostname)) return;
+  const root = document.documentElement;
+  const BGS = [['fleshwick','A · Fleshwick photo'],['soft','B · Fleshwick, softened'],['illustration','C · Illustration (current)']];
+  const bar = document.createElement('div');
+  bar.className = 'proto-switch';
+  bar.innerHTML = '<button aria-label="Previous background">&larr;</button><span></span><button aria-label="Next background">&rarr;</button>';
+  const index = () => BGS.findIndex(([k]) => k === root.dataset.bg);
+  const render = () => { bar.querySelector('span').textContent = BGS[index()][1]; };
+  const step = d => {
+    root.dataset.bg = BGS[(index() + d + BGS.length) % BGS.length][0];
+    const url = new URL(location.href);
+    url.searchParams.set('bg', root.dataset.bg);
+    window.history.replaceState(window.history.state, '', url);   // bare `history` is the TTS history list
+    render();
+  };
+  bar.firstElementChild.onclick = () => step(-1);
+  bar.lastElementChild.onclick = () => step(1);
+  document.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+    if (e.key === 'ArrowLeft') step(-1);
+    else if (e.key === 'ArrowRight') step(1);
+  });
+  document.body.appendChild(bar);
+  render();
 })();
 </script>
 </body>
