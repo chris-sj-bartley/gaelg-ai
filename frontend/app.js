@@ -202,6 +202,7 @@ const VALID_TABS = ['speak','listen','translate','timestamp','about','blog','fee
 
 // UI only — no history change
 function showTab(name) {
+  setHeroProgress(1);
   splash.classList.add('collapsed');
   siteHeader.classList.remove('nav-open');
   document.body.classList.remove('at-home');
@@ -210,6 +211,7 @@ function showTab(name) {
   window.scrollTo(0,0);
 }
 function showHome() {
+  setHeroProgress(0);
   splash.classList.remove('collapsed');
   siteHeader.classList.remove('nav-open');
   document.body.classList.add('at-home');
@@ -221,54 +223,45 @@ function showHome() {
 }
 
 // ── Home ⇄ About scroll transition ────────────────────────────────────
-// Scrolling down on the hero slides it up onto the About content (About is
-// effectively the home page below the hero); scrolling up from the very top
-// of that content slides the hero back down. Tab navigation (#hash) is
-// untouched — this only applies while the URL has no hash.
-let heroToggleAt = 0;
-function heroDebounced() { return Date.now() - heroToggleAt > 600; }
-function heroShown() { return document.body.classList.contains('at-home'); }
-function homeShowsAbout() { return !location.hash && splash.classList.contains('collapsed'); }
-function heroAtBottom() { return splash.scrollTop + splash.clientHeight >= splash.scrollHeight - 2; }
-function collapseHeroToAbout() {
-  heroToggleAt = Date.now();
-  splash.classList.add('collapsed');
-  siteHeader.classList.remove('nav-open');
-  document.body.classList.remove('at-home');
-  window.scrollTo(0,0);
+// Once the hero itself reaches its bottom, further scroll distance controls how
+// far it lifts. The same progress value runs backwards from the top of About.
+let heroProgress = 0;
+const HERO_SCROLL_SCALE = 0.0015;
+function setHeroProgress(value) {
+  heroProgress = Math.max(0, Math.min(1, value));
+  splash.style.setProperty('--hero-progress', heroProgress);
+  splash.style.setProperty('--hero-offset', `${-window.innerHeight * heroProgress}px`);
+  splash.classList.toggle('collapsed', heroProgress >= 1);
+  document.body.classList.toggle('at-home', heroProgress < 1);
+  if (heroProgress >= 1) siteHeader.classList.remove('nav-open');
 }
-function expandHero() { heroToggleAt = Date.now(); showHome(); }
-
-// Hero ⇄ About is continuous with ordinary scrolling, in both directions: keep
-// scrolling down at the bottom of the hero and it lifts onto About; keep scrolling
-// up past the top of About and it comes back down — within the same trackpad flick,
-// no pause needed. Wheel input is held only while the hero slides (TRANSITION_LOCK
-// ms), so the flick's momentum can't immediately undo the transition it caused.
-const TRANSITION_LOCK = 650;
-let lockUntil = 0;
-window.addEventListener('wheel', e => {
-  const now = Date.now();
-  if (now < lockUntil) { e.preventDefault(); return; }   // hero still sliding
-  if (heroShown() && e.deltaY > 0 && heroAtBottom()) {
-    e.preventDefault(); collapseHeroToAbout(); lockUntil = now + TRANSITION_LOCK;
-  } else if (homeShowsAbout() && e.deltaY < 0 && window.scrollY === 0) {
-    e.preventDefault(); expandHero(); lockUntil = now + TRANSITION_LOCK;
+window.addEventListener('resize', () => setHeroProgress(heroProgress));
+function heroAtBottom() { return splash.scrollTop + splash.clientHeight >= splash.scrollHeight - 2; }
+function adjustHeroProgress(delta) {
+  if (!location.hash && delta && ((delta > 0 && (heroProgress > 0 || heroAtBottom())) || (delta < 0 && heroProgress > 0 && (heroProgress < 1 || window.scrollY === 0)))) {
+    setHeroProgress(heroProgress + delta * HERO_SCROLL_SCALE);
+    return true;
   }
+  return false;
+}
+
+window.addEventListener('wheel', e => {
+  let delta = e.deltaY;
+  if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) delta *= 16;
+  else if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) delta *= window.innerHeight;
+  if (adjustHeroProgress(delta)) e.preventDefault();
 }, {passive:false});
+
 let heroTouchY = null;
-splash.addEventListener('touchstart', e => { heroTouchY = e.touches[0].clientY; }, {passive:true});
-splash.addEventListener('touchmove', e => {
-  if (heroTouchY === null || !heroShown()) return;
-  const dy = heroTouchY - e.touches[0].clientY;   // >0 = finger moving up = scrolling down
-  if (dy > 50 && heroAtBottom() && heroDebounced()) { heroTouchY = null; collapseHeroToAbout(); }
-}, {passive:true});
-let pageTouchY = null;
-window.addEventListener('touchstart', e => { pageTouchY = e.touches[0].clientY; }, {passive:true});
+window.addEventListener('touchstart', e => { heroTouchY = e.touches[0].clientY; }, {passive:true});
 window.addEventListener('touchmove', e => {
-  if (pageTouchY === null || heroShown()) return;
-  const dy = e.touches[0].clientY - pageTouchY;   // >0 = finger moving down = scrolling up
-  if (dy > 60 && homeShowsAbout() && window.scrollY === 0 && heroDebounced()) { pageTouchY = null; expandHero(); }
-}, {passive:true});
+  if (heroTouchY === null) return;
+  const currentY = e.touches[0].clientY;
+  const scrollDelta = heroTouchY - currentY;
+  heroTouchY = currentY;
+  if (adjustHeroProgress(scrollDelta)) e.preventDefault();
+}, {passive:false});
+window.addEventListener('touchend', () => { heroTouchY = null; }, {passive:true});
 function toggleNav() {
   const open = siteHeader.classList.toggle('nav-open');
   const h = document.getElementById('hamburgerBtn');
@@ -288,7 +281,7 @@ function selectSplashTab(name) {
 let goingHome = false;
 function goHome() {
   if (location.hash) { goingHome = true; location.hash = ''; }
-  else { heroToggleAt = Date.now(); showTab('about'); }
+  else { showTab('about'); }
 }
 function switchTab(name) { selectSplashTab(name); }
 function goToContact() {
@@ -375,7 +368,7 @@ function routeFromHash() {
   const sub = slash === -1 ? '' : raw.slice(slash + 1);          // e.g. blog/<slug>
   if (seg === 'blog') { showTab('blog'); showBlogRoute(sub); }
   else if (VALID_TABS.includes(seg)) { showTab(seg); }
-  else if (goingHome) { goingHome = false; heroToggleAt = Date.now(); showTab('about'); }
+  else if (goingHome) { goingHome = false; showTab('about'); }
   else { showHome(); }
 }
 
