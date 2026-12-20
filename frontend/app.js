@@ -226,9 +226,25 @@ function showHome() {
 // Once the hero itself reaches its bottom, further scroll distance controls how
 // far it lifts. The same progress value runs backwards from the top of About.
 let heroProgress = 0;
-const HERO_SCROLL_SCALE = 0.0015;
-function setHeroProgress(value) {
-  heroProgress = Math.max(0, Math.min(1, value));
+const HERO_TRANSITION_MS = 550;
+let heroTransitioning = false, heroTransitionTimer = null;
+function setHeroProgress(value, animate = false) {
+  const nextProgress = Math.max(0, Math.min(1, value));
+  const shouldAnimate = animate && nextProgress !== heroProgress;
+  clearTimeout(heroTransitionTimer);
+  heroTransitioning = shouldAnimate;
+  document.documentElement.classList.toggle('hero-transition-enabled', shouldAnimate);
+  if (shouldAnimate) {
+    heroTransitionTimer = setTimeout(() => {
+      heroTransitioning = false;
+      document.documentElement.classList.remove('hero-transition-enabled');
+      siteHeader.querySelectorAll('.site-nav, .hamburger').forEach(element => {
+        element.style.pointerEvents = heroProgress >= 1 ? '' : 'none';
+        if (heroProgress === 0) element.style.visibility = 'hidden';
+      });
+    }, HERO_TRANSITION_MS + 50);
+  }
+  heroProgress = nextProgress;
   document.documentElement.style.setProperty('--hero-progress', heroProgress);
   document.documentElement.style.setProperty('--hero-shadow-white', heroProgress * 0.06);
   document.documentElement.style.setProperty('--hero-shadow-black', heroProgress * 0.12);
@@ -237,16 +253,24 @@ function setHeroProgress(value) {
   splash.classList.toggle('collapsed', heroProgress >= 1);
   document.body.classList.toggle('at-home', heroProgress < 1);
   siteHeader.querySelectorAll('.site-nav, .hamburger').forEach(element => {
-    element.style.visibility = heroProgress === 0 ? 'hidden' : 'visible';
-    element.style.pointerEvents = heroProgress >= 1 ? '' : 'none';
+    element.style.visibility = heroProgress > 0 || heroTransitioning ? 'visible' : 'hidden';
+    element.style.pointerEvents = heroProgress >= 1 && !heroTransitioning ? '' : 'none';
   });
   if (heroProgress >= 1) siteHeader.classList.remove('nav-open');
 }
-window.addEventListener('resize', () => setHeroProgress(heroProgress));
+window.addEventListener('resize', () => {
+  const travel = Math.max(0, splash.clientHeight - siteHeader.getBoundingClientRect().height);
+  splash.style.setProperty('--hero-offset', `${-travel * heroProgress}px`);
+});
 function heroAtBottom() { return splash.scrollTop + splash.clientHeight >= splash.scrollHeight - 2; }
 function adjustHeroProgress(delta) {
-  if (!location.hash && delta && ((delta > 0 && heroProgress < 1 && (heroProgress > 0 || heroAtBottom())) || (delta < 0 && heroProgress > 0 && (heroProgress < 1 || window.scrollY === 0)))) {
-    setHeroProgress(heroProgress + delta * HERO_SCROLL_SCALE);
+  if (!location.hash && heroTransitioning) return true;
+  if (!location.hash && delta > 0 && heroProgress === 0 && heroAtBottom()) {
+    setHeroProgress(1, true);
+    return true;
+  }
+  if (!location.hash && delta < 0 && heroProgress === 1 && window.scrollY === 0) {
+    setHeroProgress(0, true);
     return true;
   }
   return false;
