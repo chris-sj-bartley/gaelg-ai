@@ -1,4 +1,5 @@
 :root{
+  --hero-progress:0;--hero-shadow-white:0;--hero-shadow-black:0;
   --ink:#0e0e0e;--paper:#f5f0e8;--cream:#ede7d9;--rule:#d4cbbf;
   --accent:#1a3a2a;--accent-mid:#2e5c42;--accent-lit:#4a8c64;--accent-pale:#e8f2ec;
   --orange-pale:#fff4ec;--orange-mid:#c45e1a;--orange-rule:#f0d0b8;
@@ -15,8 +16,7 @@ body{font-family:var(--sans);background:var(--paper);color:var(--ink);min-height
 /* Fixed, with body padded by its 64px height. Over the hero the header is transparent
    (just the wordmark and language switch on the photo); it turns solid green as the
    hero lifts. */
-.site-header{position:fixed;top:0;left:0;right:0;z-index:100;background-color:var(--accent);box-shadow:0 1px 0 rgba(255,255,255,0.06),0 2px 16px rgba(0,0,0,0.12);transition:background-color 0.45s ease,box-shadow 0.45s ease;}
-body.at-home .site-header{background-color:transparent;box-shadow:none;}
+.site-header{position:fixed;top:0;left:0;right:0;z-index:100;background-color:rgb(26 58 42 / var(--hero-progress, 1));box-shadow:0 1px 0 rgb(255 255 255 / var(--hero-shadow-white, 0.06)),0 2px 16px rgb(0 0 0 / var(--hero-shadow-black, 0.12));}
 .header-inner{max-width:1100px;margin:0 auto;padding:0 2rem;height:64px;display:flex;align-items:center;justify-content:space-between;}
 .wordmark{font-family:var(--serif);font-size:1.7rem;letter-spacing:-0.02em;color:#fff;line-height:1;text-decoration:none;display:flex;align-items:center;gap:0.55rem;}
 .wordmark em{font-style:italic;color:#9fd3b2;}
@@ -37,8 +37,8 @@ body.at-home .site-header{background-color:transparent;box-shadow:none;}
 /* Site nav lives in the header, but only once the hero has slid away: while the
    hero is up its own tool bar is the navigation. Home · Tools ▾ · Blog · Feedback,
    each with a line icon; the four tools sit in the Tools menu. */
-.site-nav{display:flex;align-items:center;transition:opacity 0.25s;}
-body.at-home .site-nav,body.at-home .hamburger{opacity:0;visibility:hidden;}
+.site-nav{display:flex;align-items:center;opacity:var(--hero-progress, 1);}
+.hamburger{opacity:var(--hero-progress, 1);}
 .nav-tab,.nav-tools-toggle{display:inline-flex;align-items:center;gap:0.45rem;height:64px;padding:2px 0.8em 0;font-family:var(--sans);font-size:0.88rem;color:rgba(255,255,255,0.68);background:none;border:0;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;transition:color 0.18s,border-color 0.18s,background 0.18s;}
 .nav-tab:hover,.nav-tools-toggle:hover,.nav-tools.open .nav-tools-toggle{color:#fff;}
 .nav-tab.active,.nav-tools:has(.nav-tab.active) .nav-tools-toggle{color:#fff;border-bottom-color:var(--orange-mid);}
@@ -90,9 +90,9 @@ body.at-home .site-nav,body.at-home .hamburger{opacity:0;visibility:hidden;}
 }
 @media(max-width:360px){.nav-tools-menu{grid-template-columns:1fr;}}
 
-/* Splash — full-screen photo hero. Scrolling (or picking a tool) slides it up to
-   nothing, leaving the header as the only bar. */
-#splash{--hero-progress:0;--hero-offset:0px;position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;background:#13261b;z-index:90;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;transform:translateY(var(--hero-offset));}
+/* Splash — full-screen photo hero. Scrolling moves it up until its lower edge
+   meets the header, revealing the content page below. */
+#splash{--hero-offset:0px;position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;background:#13261b;z-index:90;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;transform:translateY(var(--hero-offset));}
 #splash.collapsed{pointer-events:none;}
 body.at-home{overflow:hidden;}
 

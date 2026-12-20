@@ -229,10 +229,17 @@ let heroProgress = 0;
 const HERO_SCROLL_SCALE = 0.0015;
 function setHeroProgress(value) {
   heroProgress = Math.max(0, Math.min(1, value));
-  splash.style.setProperty('--hero-progress', heroProgress);
-  splash.style.setProperty('--hero-offset', `${-window.innerHeight * heroProgress}px`);
+  document.documentElement.style.setProperty('--hero-progress', heroProgress);
+  document.documentElement.style.setProperty('--hero-shadow-white', heroProgress * 0.06);
+  document.documentElement.style.setProperty('--hero-shadow-black', heroProgress * 0.12);
+  const travel = Math.max(0, splash.clientHeight - siteHeader.getBoundingClientRect().height);
+  splash.style.setProperty('--hero-offset', `${-travel * heroProgress}px`);
   splash.classList.toggle('collapsed', heroProgress >= 1);
   document.body.classList.toggle('at-home', heroProgress < 1);
+  siteHeader.querySelectorAll('.site-nav, .hamburger').forEach(element => {
+    element.style.visibility = heroProgress === 0 ? 'hidden' : 'visible';
+    element.style.pointerEvents = heroProgress >= 1 ? '' : 'none';
+  });
   if (heroProgress >= 1) siteHeader.classList.remove('nav-open');
 }
 window.addEventListener('resize', () => setHeroProgress(heroProgress));
