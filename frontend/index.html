@@ -37,69 +37,137 @@
   --r:12px;--r-sm:8px;--transition:220ms cubic-bezier(0.4,0,0.2,1);
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
-html{scroll-behavior:smooth;}
-body{font-family:var(--sans);background:var(--paper);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;}
+html{scroll-behavior:smooth;overscroll-behavior-y:none;}
+body{font-family:var(--sans);background:var(--paper);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;padding-top:calc(64px + var(--maintenance-height,0px));}
 
-/* The hairline is a shadow, not a border: a border would add a 65th pixel of layout
-   height, pushing .content-bg-wrap 1px below where #splash (fixed at top:64px) ends
-   and exposing a sliver of page background under the nav. */
-.site-header{position:sticky;top:0;z-index:100;background:rgba(245,240,232,0.93);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 1px 0 var(--rule),0 2px 16px rgba(0,0,0,0.06);}
+/* Fixed, with body padded by its 64px height. Over the hero the header is transparent
+   (just the wordmark and language switch on the photo); it turns solid green as the
+   hero lifts. */
+.site-header{position:fixed;top:0;left:0;right:0;z-index:100;background-color:var(--accent);box-shadow:0 1px 0 rgba(255,255,255,0.06),0 2px 16px rgba(0,0,0,0.12);transition:background-color 0.45s ease,box-shadow 0.45s ease;}
+body.at-home .site-header{background-color:transparent;box-shadow:none;}
 .header-inner{max-width:1100px;margin:0 auto;padding:0 2rem;height:64px;display:flex;align-items:center;justify-content:space-between;}
-.wordmark{font-family:var(--serif);font-size:1.7rem;letter-spacing:-0.02em;color:var(--accent);line-height:1;text-decoration:none;display:flex;align-items:center;gap:0.55rem;}
-.wordmark em{font-style:italic;color:var(--accent-lit);}
-.wordmark-trisk{width:30px;height:30px;color:var(--accent);flex-shrink:0;opacity:0.85;transform:scaleX(-1) rotate(5deg);}
-.lang-switch{display:flex;align-items:center;gap:0.3rem;background:var(--accent-pale);border:1px solid #b8d9c4;border-radius:28px;padding:0.25rem 0.35rem;}
+.wordmark{font-family:var(--serif);font-size:1.7rem;letter-spacing:-0.02em;color:#fff;line-height:1;text-decoration:none;display:flex;align-items:center;gap:0.55rem;}
+.wordmark em{font-style:italic;color:#9fd3b2;}
+.wordmark-trisk{width:30px;height:30px;color:#fff;flex-shrink:0;opacity:0.85;transform:scaleX(-1) rotate(5deg);}
+.lang-switch{display:flex;align-items:center;gap:0.3rem;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.16);border-radius:28px;padding:0.25rem 0.35rem;}
 .lang-flag{background:none;border:none;cursor:pointer;padding:2px;border-radius:50%;opacity:0.42;transition:opacity var(--transition),box-shadow var(--transition);line-height:0;display:block;}
 .lang-flag:hover{opacity:0.75;}
-.lang-flag.active{opacity:1;box-shadow:0 0 0 2.5px var(--accent);}
+.lang-flag.active{opacity:1;box-shadow:0 0 0 2px #9fd3b2;}
 .lang-flag img{width:26px;height:26px;border-radius:50%;object-fit:cover;display:block;}
+.header-right{display:flex;align-items:center;gap:1.25rem;}
+.maintenance-bar{position:fixed;top:64px;left:0;right:0;z-index:99;background:#ffe36e;color:#302600;box-shadow:0 2px 8px rgba(0,0,0,0.14);}
+.maintenance-bar[hidden]{display:none;}
+.maintenance-bar-inner{max-width:1100px;min-height:44px;margin:0 auto;padding:0.55rem 2rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;font-size:0.88rem;line-height:1.4;}
+.maintenance-dismiss{flex-shrink:0;border:1px solid #806b20;border-radius:5px;background:transparent;color:inherit;padding:0.3rem 0.65rem;font:500 0.75rem var(--sans);cursor:pointer;}
+.maintenance-dismiss:hover{background:rgba(48,38,0,0.1);}
+@media(max-width:1060px){.maintenance-bar-inner{padding:0.55rem 1.25rem;}}
 
-/* Splash — home hero + collapsible nav */
-#splash{position:fixed;top:64px;left:0;right:0;height:calc(100vh - 64px);background:linear-gradient(135deg,var(--accent) 0%,#2a5c3a 60%,#3a7a52 100%);z-index:90;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;transition:height 0.55s cubic-bezier(0.4,0,0.2,1);}
-#splash.collapsed{height:52px;overflow:hidden;}
+/* Site nav lives in the header, but only once the hero has slid away: while the
+   hero is up its own tool bar is the navigation. Home · Tools ▾ · Blog · Feedback,
+   each with a line icon; the four tools sit in the Tools menu. */
+.site-nav{display:flex;align-items:center;transition:opacity 0.25s;}
+body.at-home .site-nav,body.at-home .hamburger{opacity:0;visibility:hidden;}
+.nav-tab,.nav-tools-toggle{display:inline-flex;align-items:center;gap:0.45rem;height:64px;padding:2px 0.8em 0;font-family:var(--sans);font-size:0.88rem;color:rgba(255,255,255,0.68);background:none;border:0;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;transition:color 0.18s,border-color 0.18s,background 0.18s;}
+.nav-tab:hover,.nav-tools-toggle:hover,.nav-tools.open .nav-tools-toggle{color:#fff;}
+.nav-tab.active,.nav-tools:has(.nav-tab.active) .nav-tools-toggle{color:#fff;border-bottom-color:var(--orange-mid);}
+.nav-ic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;opacity:0.75;}
+.nav-tab:hover .nav-ic,.nav-tools-toggle:hover .nav-ic{opacity:1;}
+.nav-tab.active .nav-ic,.nav-tools:has(.nav-tab.active) .nav-tools-toggle .nav-ic{color:var(--orange-mid);opacity:1;}
+.nav-chev{width:14px;height:14px;margin-left:-0.15rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform 0.2s;}
+.nav-tools.open .nav-chev{transform:rotate(180deg);}
+.nav-tab.nav-group-start{margin-left:0.6em;padding-left:1.4em;position:relative;}
+.nav-tab.nav-group-start::before{content:'';position:absolute;left:0;top:22px;bottom:22px;border-left:1px solid rgba(255,255,255,0.2);}
+.nav-tab small{display:none;}
+.nav-tools{position:relative;}
+.nav-tools-menu{display:none;position:absolute;top:calc(100% - 6px);left:50%;transform:translateX(-50%);width:300px;padding:0.45rem;background:#fff;border-radius:12px;box-shadow:0 18px 40px -12px rgba(0,0,0,0.35),0 0 0 1px rgba(0,0,0,0.05);}
+.nav-tools.open .nav-tools-menu{display:grid;gap:2px;}
+.nav-tools-menu .nav-tab{display:grid;grid-template-columns:36px 1fr;column-gap:0.75rem;height:auto;padding:0.6rem 0.7rem;border:0;border-radius:8px;text-align:left;color:var(--ink);}
+.nav-tools-menu .nav-tab:hover{background:var(--paper);}
+.nav-tools-menu .nav-tab.active{background:var(--orange-pale);}
+.nav-tools-menu .nav-ic{grid-row:1 / 3;width:36px;height:36px;padding:8px;border-radius:8px;background:var(--accent-pale);color:var(--accent);opacity:1;}
+.nav-tools-menu .nav-tab.active .nav-ic{background:var(--orange-mid);color:#fff;}
+.nav-tools-menu .nav-tab span{font-weight:500;font-size:0.92rem;}
+.nav-tools-menu .nav-tab small{display:block;font-family:var(--mono);font-size:0.66rem;letter-spacing:0.04em;color:#8a8275;}
+.hamburger{display:none;background:none;border:none;color:#fff;cursor:pointer;padding:0.4em;margin-right:-0.4em;line-height:0;transition:opacity 0.25s;}
+.hamburger .ham-close{display:none;}
+.site-header.nav-open .hamburger .ham-open{display:none;}
+.site-header.nav-open .hamburger .ham-close{display:inline;}
+/* Phones and narrow windows: the same structure in a panel under the header —
+   Home, a "Tools" section of four icon tiles, then Blog and Feedback. */
+@media(max-width:1060px){
+  .header-inner{padding:0 1.25rem;}
+  .header-right{gap:0.75rem;}
+  .hamburger{display:inline-flex;}
+  .site-nav{display:none;position:fixed;top:64px;left:0;right:0;max-height:calc(100dvh - 64px);overflow-y:auto;flex-direction:column;align-items:stretch;gap:2px;padding:0.6rem 1rem 1.1rem;background:var(--accent);box-shadow:0 16px 32px rgba(0,0,0,0.3);border-top:1px solid rgba(255,255,255,0.1);}
+  .site-header.nav-open .site-nav{display:flex;}
+  .nav-tab{width:100%;height:auto;gap:0.8rem;padding:0.8rem 0.6rem;font-size:1rem;border:0;border-radius:8px;color:rgba(255,255,255,0.85);}
+  .nav-tab .nav-ic{width:20px;height:20px;}
+  .nav-tab.active{background:rgba(255,255,255,0.08);}
+  .nav-tab.nav-group-start{margin-left:0;padding-left:0.6rem;}
+  .nav-tab.nav-group-start::before{display:none;}
+  .nav-tools{margin:0.35rem 0;padding:0.85rem 0;border-top:1px solid rgba(255,255,255,0.1);border-bottom:1px solid rgba(255,255,255,0.1);}
+  .nav-tools-toggle,.nav-tools:has(.nav-tab.active) .nav-tools-toggle{height:auto;padding:0 0.6rem 0.7rem;border:0;pointer-events:none;font-family:var(--mono);font-size:0.65rem;letter-spacing:0.14em;text-transform:uppercase;color:rgba(255,255,255,0.5);}
+  .nav-tools-toggle .nav-ic,.nav-tools-toggle .nav-chev{display:none;}
+  .nav-tools-menu{display:grid;position:static;transform:none;width:auto;grid-template-columns:1fr 1fr;gap:0.5rem;padding:0;background:none;border-radius:0;box-shadow:none;}
+  .nav-tools-menu .nav-tab{grid-template-columns:34px 1fr;column-gap:0.7rem;padding:0.75rem;background:rgba(255,255,255,0.05);color:#fff;}
+  .nav-tools-menu .nav-tab:hover{background:rgba(255,255,255,0.09);}
+  .nav-tools-menu .nav-tab.active{background:rgba(255,255,255,0.1);box-shadow:inset 0 0 0 1px var(--orange-mid);}
+  .nav-tools-menu .nav-ic{width:34px;height:34px;padding:7px;background:rgba(255,255,255,0.08);color:#9fd3b2;}
+  .nav-tools-menu .nav-tab span{font-size:0.95rem;}
+  .nav-tools-menu .nav-tab small{font-size:0.6rem;color:rgba(255,255,255,0.55);}
+}
+@media(max-width:360px){.nav-tools-menu{grid-template-columns:1fr;}}
+
+/* Splash — full-screen photo hero. Scrolling (or picking a tool) slides it up to
+   nothing, leaving the header as the only bar. */
+#splash{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;background:#13261b;z-index:90;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;transition:height 0.55s cubic-bezier(0.4,0,0.2,1);}
+#splash.collapsed{height:0;overflow:hidden;}
 body.at-home{overflow:hidden;}
 
-#splashHero{flex:1 0 auto;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;transition:opacity 0.2s ease;}
-#splashHero::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 30% 50%,rgba(255,255,255,0.07) 0%,transparent 60%),radial-gradient(ellipse at 80% 20%,rgba(255,255,255,0.05) 0%,transparent 50%);pointer-events:none;}
+/* Photo: James Qualtrough, Unsplash License (free to use, no attribution required). */
+#splashHero{--hero-photo:url('/static/hero/fleshwick-valley-2400.jpg');flex:1 0 auto;display:flex;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(10,22,15,0.55) 0%,rgba(10,22,15,0.1) 30%,rgba(10,22,15,0.85) 100%),var(--hero-photo) center 55%/cover no-repeat;background-attachment:scroll,fixed;transition:opacity 0.2s ease;}
+@media(max-width:760px){#splashHero{--hero-photo:url('/static/hero/fleshwick-valley-1200.jpg');}}
 #splash.collapsed #splashHero{opacity:0;pointer-events:none;flex:1 1 0;min-height:0;}
-.splash-inner{position:relative;text-align:center;color:#fff;max-width:700px;padding:0.75rem 2rem 0;}
-.splash-inner h1{font-family:var(--serif);font-size:clamp(2.2rem,5vw,3.2rem);line-height:1.1;margin-bottom:0.75rem;letter-spacing:-0.02em;}
-.splash-inner h1 em{font-style:italic;color:#8dd4a8;}
-.splash-inner p{font-size:1.1rem;font-weight:300;opacity:0.88;line-height:1.65;max-width:52ch;margin:0 auto 1.5rem;}
-/* One row on wide screens; the button row is allowed to break out past the
-   700px text column so all four fit. Narrower viewports step down to 2x2 then
-   a single column (see media queries below). */
-.hero-links{display:grid;grid-template-columns:repeat(4,1fr);align-items:stretch;gap:1.1rem;width:min(92vw,880px);margin-left:50%;transform:translateX(-50%);}
-.hero-link-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;color:#1a2a1e;background:#8dd4a8;border:none;border-radius:16px;padding:1.9em 2.2em;cursor:pointer;transition:background 0.18s,transform 0.12s;width:100%;}
-.hero-link-btn:hover{background:#a4debb;transform:translateY(-2px);}
-.hero-link-emoji{font-size:2.6rem;line-height:1;margin-bottom:0.5em;}
-.hero-link-name{font-family:var(--mono);font-size:0.92rem;letter-spacing:0.1em;text-transform:uppercase;font-weight:700;color:#1a2a1e;margin-bottom:0.35em;}
-.hero-link-sub{font-family:var(--mono);font-size:0.84rem;color:#2a4a30;opacity:0.8;white-space:nowrap;}
-/* When the viewport can't hold one row, drop to a 2x2 grid, then a single column. */
-@media(max-width:860px){.hero-links{grid-template-columns:repeat(2,1fr);width:min(92vw,460px);}}
-@media(max-width:440px){.hero-links{grid-template-columns:1fr;width:min(88vw,260px);}}
-#splashFooter{flex-shrink:0;text-align:center;padding:0.9rem 1.5rem;font-family:var(--mono);font-size:0.6rem;letter-spacing:0.06em;line-height:1.6;color:rgba(255,255,255,0.55);border-top:1px solid rgba(255,255,255,0.1);}
-#splashFooter strong{color:rgba(255,255,255,0.85);}
-#splashFooter a{color:rgba(255,255,255,0.55);text-decoration:underline;text-underline-offset:2px;}
-#splash.collapsed #splashFooter{display:none;}
-
-#splashNav{height:52px;flex-shrink:0;display:none;align-items:center;justify-content:center;gap:0;padding:0 1.5rem;border-top:1px solid rgba(255,255,255,0.12);}
-#splash.collapsed #splashNav{display:flex;}
-.nav-links{display:flex;align-items:center;}
-.hamburger{display:none;background:none;border:none;color:rgba(255,255,255,0.85);cursor:pointer;padding:0.5em;line-height:0;}
-.hamburger:hover{color:#fff;}
-.hamburger .ham-close{display:none;}
-#splash.nav-open .hamburger .ham-open{display:none;}
-#splash.nav-open .hamburger .ham-close{display:inline;}
-.splash-tab-btn{font-family:var(--mono);font-size:0.72rem;letter-spacing:0.1em;text-transform:uppercase;color:rgba(255,255,255,0.68);background:none;border:none;border-bottom:4px solid transparent;height:52px;margin-bottom:-1px;padding:0 1.2em;cursor:pointer;transition:color 0.18s,border-color 0.18s;display:inline-flex;align-items:center;gap:0.4em;white-space:nowrap;}
-.splash-tab-btn:hover{color:#fff;}
-.splash-tab-btn.active{color:#fff;border-bottom-color:var(--orange-mid);}
-#splashHomeBtn{opacity:0;pointer-events:none;transition:opacity 0.25s;border-right:1px solid rgba(255,255,255,0.18);padding-right:1.2em;margin-right:0.4em;}
-.splash-tab-btn.nav-group-start{border-left:1px solid rgba(255,255,255,0.18);padding-left:1.2em;margin-left:0.4em;}
-#splash.collapsed #splashHomeBtn{opacity:1;pointer-events:auto;}
+.hero{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:flex-end;gap:clamp(2.5rem,10vh,6rem);padding:calc(64px + var(--maintenance-height,0px) + 4rem) 2rem 2.5rem;color:#fff;}
+.hero h1{font-family:var(--serif);font-weight:400;font-size:clamp(2.5rem,6vw,4.6rem);line-height:1.02;letter-spacing:-0.025em;max-width:13ch;text-shadow:0 2px 24px rgba(0,0,0,0.25);}
+.hero h1 em{font-style:italic;color:#bfe3cc;}
+.hero-lede{margin-top:1rem;font-size:1.08rem;line-height:1.6;max-width:48ch;color:rgba(255,255,255,0.88);}
+.hero-tools{display:grid;grid-template-columns:repeat(4,1fr);background:rgba(12,26,18,0.45);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,0.18);border-radius:12px;overflow:hidden;}
+.hero-tool{display:grid;grid-template-columns:auto 1fr;column-gap:0.8rem;row-gap:0.1rem;align-items:center;text-align:left;padding:1.05rem 1.25rem;color:#fff;background:none;border:0;font:inherit;cursor:pointer;transition:background var(--transition);}
+.hero-tool+.hero-tool{border-left:1px solid rgba(255,255,255,0.14);}
+.hero-tool:hover{background:rgba(255,255,255,0.1);}
+.hero-tool:focus-visible{outline:2px solid #bfe3cc;outline-offset:-2px;}
+.hero-tool svg{grid-row:1/3;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:0.9;}
+.hero-tool strong{font-weight:500;font-size:1rem;}
+.hero-tool small{font-family:var(--mono);font-size:0.68rem;letter-spacing:0.06em;color:rgba(255,255,255,0.65);white-space:nowrap;}
+.hero-credit{position:absolute;right:1.25rem;top:calc(64px + var(--maintenance-height,0px) + 1rem);font-family:var(--mono);font-size:0.62rem;letter-spacing:0.06em;color:rgba(255,255,255,0.6);text-decoration:none;}
+.hero-credit:hover{color:#fff;}
+/* Narrower screens: 2×2 tool grid, tighter type, then a single column on very small phones. */
+@media(max-width:860px){
+  .hero-tools{grid-template-columns:1fr 1fr;}
+  .hero-tool:nth-child(3){border-left:0;}
+  .hero-tool:nth-child(n+3){border-top:1px solid rgba(255,255,255,0.14);}
+}
+@media(max-width:520px){
+  .hero{gap:clamp(1.75rem,6vh,3rem);padding:calc(64px + var(--maintenance-height,0px) + 2.5rem) 1.25rem 1.25rem;}
+  .hero h1{font-size:clamp(2.3rem,11vw,2.9rem);}
+  .hero-lede{font-size:0.98rem;}
+  .hero-tool{padding:0.85rem 0.9rem;column-gap:0.65rem;}
+  .hero-tool svg{width:20px;height:20px;}
+  .hero-credit{right:1rem;top:calc(64px + var(--maintenance-height,0px) + 0.75rem);}
+}
+@media(max-width:340px){
+  .hero-tools{grid-template-columns:1fr;}
+  .hero-tool:nth-child(n+2){border-left:0;border-top:1px solid rgba(255,255,255,0.14);}
+}
 
 /* Flanking triskelions — sticky, vertically centred in visible cream area */
-.content-bg-wrap{background-image:url('/static/purt_charn.png');background-size:cover;background-position:center center;background-attachment:fixed;margin-top:52px;flex:1;}
+.content-bg-wrap{flex:1;}
+/* Behind the panels: the hero photo again, on a fixed layer (iOS ignores
+   background-attachment:fixed) and pinned to the viewport exactly as the hero's
+   copy is, so the scene doesn't shift when the hero lifts. */
+.content-bg-wrap::before{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(19,38,27,0.18),rgba(19,38,27,0.18)),url('/static/hero/fleshwick-valley-2400.jpg') center 55%/cover no-repeat;}
+@media(max-width:760px){.content-bg-wrap::before{background-image:linear-gradient(rgba(19,38,27,0.18),rgba(19,38,27,0.18)),url('/static/hero/fleshwick-valley-1200.jpg');}}
 .content-wrap{display:flex;align-items:flex-start;max-width:1300px;margin:0 auto;width:100%;padding:3rem 1rem 6rem;}
 .flank{width:100px;flex-shrink:0;display:flex;justify-content:center;}
 .flank-inner{
@@ -285,8 +353,10 @@ a.fb-link:hover{color:var(--orange-mid);}
 .blog-empty{font-size:0.95rem;font-weight:300;color:#8a7a6a;text-align:center;padding:1.5rem;}
 @media(max-width:640px){.blog-post{padding:1.5rem 1.25rem;}}
 
-footer{background:var(--accent);color:rgba(255,255,255,0.65);text-align:center;padding:2rem;font-family:var(--mono);font-size:0.62rem;letter-spacing:0.08em;}
-footer strong{color:#fff;}
+footer{background:var(--accent);color:rgba(255,255,255,0.55);text-align:center;padding:0.9rem 1.5rem;font-family:var(--mono);font-size:0.6rem;letter-spacing:0.06em;line-height:1.6;border-top:1px solid rgba(255,255,255,0.1);}
+footer strong{color:rgba(255,255,255,0.85);}
+footer a{color:inherit;text-decoration:underline;text-underline-offset:2px;transition:color 0.18s;}
+footer a:hover{color:#fff;}
 
 #removeFileBtn:hover{color:var(--warn)!important;border-color:var(--warn)!important;}
 button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10px rgba(139,32,32,0.4)!important;animation:recPulse 1.2s ease-in-out infinite;}
@@ -300,18 +370,8 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
 @media(max-width:640px){
   .about-profile{grid-template-columns:1fr;}
   .about-photo{width:180px;height:180px;margin:0 auto;}
-  .splash-tab-btn{padding:0 0.7em;font-size:0.63rem;}
-  #splashHomeBtn{font-size:0.85rem;}
-  #splashNav{justify-content:space-between;padding:0 1rem;}
-  .hamburger{display:inline-flex;align-items:center;justify-content:center;}
-  .nav-links{display:none;position:fixed;top:116px;left:0;right:0;flex-direction:column;background:var(--accent);box-shadow:0 10px 24px rgba(0,0,0,0.35);border-top:1px solid rgba(255,255,255,0.12);z-index:95;}
-  #splash.nav-open .nav-links{display:flex;}
-  .nav-links .splash-tab-btn{height:auto;width:100%;justify-content:center;padding:1.15em 1.2em;font-size:0.85rem;letter-spacing:0.08em;margin-bottom:0;border-bottom:0;border-top:1px solid rgba(255,255,255,0.08);}
-  .splash-tab-btn.nav-group-start{border-left:0;margin-left:0;}
   .translate-grid{grid-template-columns:1fr;}
   .card{padding:1.5rem 1.25rem;}
-  #splashHero{align-items:flex-start;}
-  .splash-inner{padding-top:2rem;}
   /* Stacked translate layout: lift the source char-counter out of flow (into the
      textarea's reserved bottom strip, bottom-left opposite the mic) so the grid
      gap above and below the ⇄ button is symmetric and it centres between boxes. */
@@ -347,54 +407,73 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
 </svg></span>
       Gaelg <em>AI</em>
     </a>
-    <div class="lang-switch" role="group" aria-label="Language">
-      <button class="lang-flag active" data-lang="en" title="English" onclick="setLang('en')"><img src="/static/UK.png" alt="English"></button>
-      <button class="lang-flag" data-lang="gv" title="Gaelg (Manx)" onclick="setLang('gv')"><img src="/static/IOM.png" alt="Gaelg"></button>
+    <div class="header-right">
+      <nav class="site-nav" id="siteNav" aria-label="Site">
+        <button class="nav-tab" data-tab="about" onclick="goHome()"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/></svg><span data-i18n="tab.home">Home</span></button>
+        <div class="nav-tools">
+          <button class="nav-tools-toggle" type="button" aria-haspopup="true" aria-expanded="false"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5a4.5 4.5 0 0 0-4.2 6.1L4.5 16.9a1.9 1.9 0 0 0 2.6 2.6l6.3-6.3A4.5 4.5 0 0 0 19.5 9l-2.7 2.7-2.6-.6-.6-2.6L16.3 5.8A4.5 4.5 0 0 0 15 4.5z"/></svg><span data-i18n="tab.tools">Tools</span><svg class="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+          <div class="nav-tools-menu">
+            <button class="nav-tab active" data-tab="speak" onclick="selectSplashTab('speak')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg><span data-i18n="tab.speak">Speak</span><small>Text &rarr; Speech</small></button>
+            <button class="nav-tab" data-tab="listen" onclick="selectSplashTab('listen')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg><span data-i18n="tab.listen">Listen</span><small>Speech &rarr; Text</small></button>
+            <button class="nav-tab" data-tab="translate" onclick="selectSplashTab('translate')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-3.5-3.5"/><path d="M20 16H5l3.5 3.5"/></svg><span data-i18n="tab.translate">Translate</span><small>Manx &harr; English</small></button>
+            <button class="nav-tab" data-tab="timestamp" onclick="selectSplashTab('timestamp')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 9v6M16 5v14M20 10v4"/></svg><span data-i18n="tab.timestamp">Timestamp</span><small>Audio + Text</small></button>
+          </div>
+        </div>
+        <button class="nav-tab nav-group-start" data-tab="blog" onclick="selectSplashTab('blog')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h9l3 3v13H6z"/><path d="M9 11h6M9 15h4"/></svg><span data-i18n="tab.blog">Blog</span></button>
+        <button class="nav-tab" data-tab="feedback" onclick="selectSplashTab('feedback')"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9.5L5 19.5V16H4z"/></svg><span data-i18n="tab.feedback">Feedback</span></button>
+      </nav>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-flag active" data-lang="en" title="English" onclick="setLang('en')"><img src="/static/UK.png" alt="English"></button>
+        <button class="lang-flag" data-lang="gv" title="Gaelg (Manx)" onclick="setLang('gv')"><img src="/static/IOM.png" alt="Gaelg"></button>
+      </div>
+      <button class="hamburger" id="hamburgerBtn" onclick="toggleNav()" aria-label="Toggle menu" aria-expanded="false"><svg class="ham-open" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg><svg class="ham-close" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
     </div>
   </div>
 </header>
 
+<aside class="maintenance-bar" id="maintenanceNotice" aria-label="Scheduled maintenance" hidden>
+  <div class="maintenance-bar-inner">
+    <span><strong>Scheduled maintenance:</strong> Gaelg AI will be offline for 48 hours, from Sunday 20 December at 6pm until Tuesday 22 December at 6pm UK time.</span>
+    <button class="maintenance-dismiss" type="button" id="dismissMaintenance" aria-label="Dismiss maintenance notice">Dismiss</button>
+  </div>
+</aside>
+<script>
+  (() => {
+    const notice = document.getElementById('maintenanceNotice');
+    const dismiss = document.getElementById('dismissMaintenance');
+    const expiry = Date.parse('2026-12-22T18:00:00Z');
+    const storageKey = 'gaelgai-maintenance-notice-dismissed';
+    let wasDismissed = false;
+    try { wasDismissed = localStorage.getItem(storageKey) === 'true'; } catch (_) {}
+    if (Date.now() < expiry && !wasDismissed) {
+      notice.hidden = false;
+      const updateHeight = () => document.documentElement.style.setProperty('--maintenance-height', `${notice.getBoundingClientRect().height}px`);
+      updateHeight();
+      if ('ResizeObserver' in window) new ResizeObserver(updateHeight).observe(notice);
+      dismiss.addEventListener('click', () => {
+        notice.hidden = true;
+        document.documentElement.style.setProperty('--maintenance-height', '0px');
+        try { localStorage.setItem(storageKey, 'true'); } catch (_) {}
+      });
+    }
+  })();
+</script>
+
 <div id="splash">
   <div id="splashHero">
-    <div class="splash-inner">
-      <h1 data-i18n="hero.h1">AI tools for the<br><em>Manx language</em></h1>
-      <p data-i18n="hero.p">Speech synthesis, recognition, and translation, built to help preserve and promote Gaelg in the digital age.</p>
-      <div class="hero-links">
-        <button class="hero-link-btn" onclick="selectSplashTab('speak')">
-          <span class="hero-link-emoji">🗣</span>
-          <span class="hero-link-name">Speak</span>
-          <span class="hero-link-sub">Text &rarr; Speech</span>
-        </button>
-        <button class="hero-link-btn" onclick="selectSplashTab('listen')">
-          <span class="hero-link-emoji">👂</span>
-          <span class="hero-link-name">Listen</span>
-          <span class="hero-link-sub">Speech &rarr; Text</span>
-        </button>
-        <button class="hero-link-btn" onclick="selectSplashTab('translate')">
-          <span class="hero-link-emoji">🔄</span>
-          <span class="hero-link-name">Translate</span>
-          <span class="hero-link-sub">Manx &harr; English</span>
-        </button>
-        <button class="hero-link-btn" onclick="selectSplashTab('timestamp')">
-          <span class="hero-link-emoji">⏱</span>
-          <span class="hero-link-name">Timestamp</span>
-          <span class="hero-link-sub">Audio + Text</span>
-        </button>
+    <div class="hero">
+      <a class="hero-credit" href="https://unsplash.com/photos/55DjI1J51Oo" target="_blank" rel="noopener">Fleshwick &middot; James Qualtrough / Unsplash</a>
+      <div>
+        <h1 data-i18n="hero.h1">AI tools for the<br><em>Manx language</em></h1>
+        <p class="hero-lede" data-i18n="hero.p">Speech synthesis, recognition, and translation, built to help preserve and promote Gaelg in the digital age.</p>
       </div>
+      <nav class="hero-tools" aria-label="Tools">
+        <button class="hero-tool" onclick="selectSplashTab('speak')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg><strong>Speak</strong><small>Text &rarr; Speech</small></button>
+        <button class="hero-tool" onclick="selectSplashTab('listen')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg><strong>Listen</strong><small>Speech &rarr; Text</small></button>
+        <button class="hero-tool" onclick="selectSplashTab('translate')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-3.5-3.5"/><path d="M20 16H5l3.5 3.5"/></svg><strong>Translate</strong><small>Manx &harr; English</small></button>
+        <button class="hero-tool" onclick="selectSplashTab('timestamp')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 9v6M16 5v14M20 10v4"/></svg><strong>Timestamp</strong><small>Audio + Text</small></button>
+      </nav>
     </div>
-  </div>
-  <div id="splashFooter"><strong>Gaelg AI</strong> &middot; University of Sheffield &middot; Built with &hearts; for the Manx language &middot; <a href="/privacy.html">Privacy Policy</a></div>
-  <div id="splashNav">
-    <button id="splashHomeBtn" class="splash-tab-btn" data-i18n="tab.home" onclick="goHome()">⌂ Home</button>
-    <div class="nav-links" id="navLinks">
-      <button class="splash-tab-btn active" data-tab="speak" data-i18n="tab.speak" onclick="selectSplashTab('speak')">🗣 Speak</button>
-      <button class="splash-tab-btn" data-tab="listen" data-i18n="tab.listen" onclick="selectSplashTab('listen')">👂 Listen</button>
-      <button class="splash-tab-btn" data-tab="translate" data-i18n="tab.translate" onclick="selectSplashTab('translate')">🔄 Translate</button>
-      <button class="splash-tab-btn" data-tab="timestamp" data-i18n="tab.timestamp" onclick="selectSplashTab('timestamp')">⏱ Timestamp</button>
-      <button class="splash-tab-btn nav-group-start" data-tab="blog" data-i18n="tab.blog" onclick="selectSplashTab('blog')">📝 Blog</button>
-      <button class="splash-tab-btn" data-tab="feedback" data-i18n="tab.feedback" onclick="selectSplashTab('feedback')">💬 Feedback</button>
-    </div>
-    <button class="hamburger" id="hamburgerBtn" onclick="toggleNav()" aria-label="Toggle menu" aria-expanded="false"><svg class="ham-open" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg><svg class="ham-close" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
   </div>
 </div>
 
@@ -694,7 +773,7 @@ button.action-btn.recording{background:var(--warn)!important;box-shadow:0 2px 10
 </div>
 </div>
 
-<footer><strong>Gaelg AI</strong> &nbsp;&middot;&nbsp; University of Sheffield &nbsp;&middot;&nbsp; Built with &hearts; for the Manx language &nbsp;&middot;&nbsp; <a href="/privacy.html" style="color:rgba(255,255,255,0.65);text-decoration:underline;text-underline-offset:2px;transition:color 0.18s;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,0.65)'">Privacy Policy</a></footer>
+<footer><strong>Gaelg AI</strong> &middot; University of Sheffield &middot; Built with &hearts; for the Manx language &middot; <a href="/privacy.html">Privacy Policy</a></footer>
 <audio id="hiddenAudio" style="display:none"></audio>
 
 <script>
@@ -725,13 +804,13 @@ const T = {
   en: {
     'hero.h1':            'AI tools for the<br><em>Manx language</em>',
     'hero.p':             'Speech synthesis, recognition, and translation, built to help preserve and promote Gaelg in the digital age.',
-    'tab.home':           '⌂ Home',
-    'tab.speak':          '🗣 Speak',
-    'tab.listen':         '👂 Listen',
-    'tab.translate':      '🔄 Translate',
-    'tab.about':          '👤 About',
-    'tab.blog':           '📝 Blog',
-    'tab.feedback':       '💬 Feedback',
+    'tab.home':           'Home',
+    'tab.tools':          'Tools',
+    'tab.speak':          'Speak',
+    'tab.listen':         'Listen',
+    'tab.translate':      'Translate',
+    'tab.blog':           'Blog',
+    'tab.feedback':       'Feedback',
     'sec.blog.h2':        'Blog',
     'sec.blog.p':         'Notes on the project: progress, releases, and thoughts on Manx language technology.',
     'blog.loading':       'Loading…',
@@ -765,7 +844,7 @@ const T = {
     'card.upload':        'Upload Manx audio',
     'btn.transcribe':     'Transcribe',
     'btn.transcribe.loading': 'Transcribing\u2026',
-    'tab.timestamp':      '\u23f1 Timestamp',
+    'tab.timestamp':      'Timestamp',
     'sec.timestamp.h2':   'Timestamping',
     'sec.timestamp.p':    '<p>Upload a Manx recording <strong>and its transcript</strong> to get word- or phrase-level timestamps, useful for subtitles and audio labelling. Longer recordings (up to 30 mins) are fine here. Alignment can take a few minutes.</p><p>This tool works best with:</p><ul><li>High-quality audio</li><li>Non-overlapping speech</li><li>Verbatim transcript (no speaker labels/other metadata)</li><li>Numbers spelled out (e.g., \u201c1920\u201d \u2192 \u201cnineteen twenty\u201d)</li><li>Contractions expanded (e.g., \u201cDr.\u201d \u2192 \u201cDoctor\u201d)</li></ul><p>It will work somewhat without these but may not be as reliable. I am working to improve robustness to these conditions.</p>',
     'card.ts.upload':     'Upload audio',
@@ -790,7 +869,6 @@ const T = {
     'translate.disclaimer': 'This translation likely contains errors. To request an official translation, <a href="https://www.learnmanx.com/resources/translations/" target="_blank" rel="noopener" style="color:var(--orange-mid);text-decoration:underline;text-underline-offset:2px;">click here</a>.',
     'btn.translate':      'Translate',
     'btn.translate.loading': 'Translating\u2026',
-    'footer':             '<strong>Gaelg AI</strong> &nbsp;&middot;&nbsp; University of Sheffield &nbsp;&middot;&nbsp; Built with &hearts; for the Manx language &nbsp;&middot;&nbsp; <a href="/privacy.html" style="color:rgba(255,255,255,0.65);text-decoration:underline;text-underline-offset:2px;">Privacy Policy</a>',
     'js.lbl.output':      'Synthesised Voice',
     'js.lbl.error':       'Error',
     'js.download':        '\u2193 Download WAV',
@@ -853,25 +931,26 @@ async function withSpin(fn) {
 }
 
 const splash = document.getElementById('splash');
+const siteHeader = document.querySelector('.site-header');
 
 const VALID_TABS = ['speak','listen','translate','timestamp','about','blog','feedback'];
 
 // UI only — no history change
 function showTab(name) {
   splash.classList.add('collapsed');
-  splash.classList.remove('nav-open');
+  siteHeader.classList.remove('nav-open');
   document.body.classList.remove('at-home');
-  document.querySelectorAll('.splash-tab-btn[data-tab]').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
+  document.querySelectorAll('.nav-tab[data-tab]').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active', p.id==='tab-'+name));
   window.scrollTo(0,0);
 }
 function showHome() {
   splash.classList.remove('collapsed');
-  splash.classList.remove('nav-open');
+  siteHeader.classList.remove('nav-open');
   document.body.classList.add('at-home');
   // Home scrolls onto About: the About panel is the content that sits beneath
   // the hero, so it is already in place when the hero slides away.
-  document.querySelectorAll('.splash-tab-btn[data-tab]').forEach(b=>b.classList.toggle('active', b.dataset.tab==='about'));
+  document.querySelectorAll('.nav-tab[data-tab]').forEach(b=>b.classList.toggle('active', b.dataset.tab==='about'));
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active', p.id==='tab-about'));
   window.scrollTo(0,0);
 }
@@ -889,42 +968,26 @@ function heroAtBottom() { return splash.scrollTop + splash.clientHeight >= splas
 function collapseHeroToAbout() {
   heroToggleAt = Date.now();
   splash.classList.add('collapsed');
-  splash.classList.remove('nav-open');
+  siteHeader.classList.remove('nav-open');
   document.body.classList.remove('at-home');
   window.scrollTo(0,0);
 }
 function expandHero() { heroToggleAt = Date.now(); showHome(); }
 
-// A single physical scroll gesture (trackpad flick / wheel spin) fires a burst
-// of wheel events, and the momentum tail keeps firing for a while after the
-// finger lifts. We treat events less than GESTURE_GAP ms apart as one gesture.
-// A Home⇄About transition may only fire on the *first* event of a gesture, and
-// once it fires we swallow the rest of that gesture's momentum so the freshly
-// revealed page stays pinned at the top — moving on takes a deliberate second
-// scroll. This stops one flick from carrying you from the hero halfway down the
-// About page (and, going the other way, parks you at the top of About until the
-// next scroll brings the hero back down).
-const GESTURE_GAP = 250;
-let lastWheelTs = 0;
-let swallowTail = false;
+// Hero ⇄ About is continuous with ordinary scrolling, in both directions: keep
+// scrolling down at the bottom of the hero and it lifts onto About; keep scrolling
+// up past the top of About and it comes back down — within the same trackpad flick,
+// no pause needed. Wheel input is held only while the hero slides (TRANSITION_LOCK
+// ms), so the flick's momentum can't immediately undo the transition it caused.
+const TRANSITION_LOCK = 650;
+let lockUntil = 0;
 window.addEventListener('wheel', e => {
   const now = Date.now();
-  const gestureStart = now - lastWheelTs > GESTURE_GAP;
-  lastWheelTs = now;
-
-  if (swallowTail) {
-    if (gestureStart) swallowTail = false;   // genuine new gesture — release
-    else { e.preventDefault(); return; }     // same momentum tail — eat it
-  }
-  if (!gestureStart) return;                  // mid-gesture: let the page scroll natively
-
-  // Down at the hero's bottom → reveal About, pinned at its top.
+  if (now < lockUntil) { e.preventDefault(); return; }   // hero still sliding
   if (heroShown() && e.deltaY > 0 && heroAtBottom()) {
-    e.preventDefault(); collapseHeroToAbout(); swallowTail = true; return;
-  }
-  // Up at the very top of About → bring the hero back down.
-  if (homeShowsAbout() && e.deltaY < 0 && window.scrollY === 0) {
-    e.preventDefault(); expandHero(); swallowTail = true; return;
+    e.preventDefault(); collapseHeroToAbout(); lockUntil = now + TRANSITION_LOCK;
+  } else if (homeShowsAbout() && e.deltaY < 0 && window.scrollY === 0) {
+    e.preventDefault(); expandHero(); lockUntil = now + TRANSITION_LOCK;
   }
 }, {passive:false});
 let heroTouchY = null;
@@ -942,7 +1005,7 @@ window.addEventListener('touchmove', e => {
   if (dy > 60 && homeShowsAbout() && window.scrollY === 0 && heroDebounced()) { pageTouchY = null; expandHero(); }
 }, {passive:true});
 function toggleNav() {
-  const open = splash.classList.toggle('nav-open');
+  const open = siteHeader.classList.toggle('nav-open');
   const h = document.getElementById('hamburgerBtn');
   if (h) h.setAttribute('aria-expanded', open);
 }
@@ -1149,7 +1212,7 @@ routeFromHash();
     else if(f.publisher) venue=esc(f.publisher);
     else if(f.howpublished) venue=esc(f.howpublished);
     const url=f.url || (f.doi?('https://doi.org/'+f.doi):'');
-    const label=/arxiv/i.test(url)?'View on arXiv':(/doi\.org/i.test(url)?'DOI':'Read');
+    const label=/arxiv/i.test(url)?'View on arXiv':/isca-archive/i.test(url)?'View on ISCA Archive':(/doi\.org/i.test(url)?'DOI':'Read');
     const link=url?`<a class="pub-link" href="${esc(url)}" target="_blank" rel="noopener">${label} ↗</a>`:'';
     return `<li class="pub-item">${authors}${year}. <em>${title}</em>.${venue?' '+venue+'.':''}${link?'<br>'+link:''}</li>`;
   }
@@ -1668,6 +1731,19 @@ function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replac
       showResult(`<div class="error-msg">⚠ ${escHtml(err.message || 'Upload failed.')}</div>`, true);
     }
   });
+})();
+</script>
+<script>
+// Header Tools menu: opens on click (desktop); closes on picking a tool, clicking
+// elsewhere or Escape. On phones the menu is always laid out inside the hamburger panel.
+(() => {
+  const tools = document.querySelector('.nav-tools');
+  const toggle = tools.querySelector('.nav-tools-toggle');
+  const setOpen = open => { tools.classList.toggle('open', open); toggle.setAttribute('aria-expanded', open); };
+  toggle.addEventListener('click', e => { e.stopPropagation(); setOpen(!tools.classList.contains('open')); });
+  tools.querySelectorAll('.nav-tab').forEach(b => b.addEventListener('click', () => setOpen(false)));
+  document.addEventListener('click', e => { if (!tools.contains(e.target)) setOpen(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
 })();
 </script>
 </body>
