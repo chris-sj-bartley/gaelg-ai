@@ -1,7 +1,7 @@
 # CI for the Manx AI web platform (Phase 3 of docs/symphony-ops-handover.md).
 #
 # What runs on GitHub's runners is deliberately light: the real dependency set
-# (torch, whisper, kNN-VC) only exists on cassini, so CI checks that the code
+# (torch, Whisper, NLLB, Orry) only exists on cassini, so CI checks that the code
 # is *sound* (syntax, undefined names, script syntax, frontend markers) rather
 # than re-building the model stack.
 #
@@ -41,7 +41,9 @@ jobs:
           ruff check --select E9,F backend/ telegram_bot.py scripts/linear_issue.py
 
       - name: Backend unit tests (pure modules only; no model stack in CI)
-        run: python -m unittest discover -s backend/tests -v
+        run: |
+          pip install --quiet "numpy<1.25"
+          python -m unittest discover -s backend/tests -v
 
       - name: Shell script syntax
         run: |

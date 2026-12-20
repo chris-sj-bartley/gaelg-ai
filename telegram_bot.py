@@ -117,8 +117,7 @@ def cmd_status():
         f"{overall} *Gaelg AI* — {status}\n\n"
         f"{icon(models.get('tts'))} TTS (speech synthesis)\n"
         f"{icon(models.get('asr'))} ASR (speech recognition)\n"
-        f"{icon(models.get('mt'))}  MT (machine translation)\n"
-        f"{icon(models.get('vc'))}  VC (voice conversion)"
+        f"{icon(models.get('mt'))}  MT (machine translation)"
     )
 
 

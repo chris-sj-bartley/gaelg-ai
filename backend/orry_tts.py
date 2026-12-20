@@ -1,4 +1,4 @@
-"""CPU inference for the Orry 0.2.0 Matcha + Vocos release.
+"""CPU inference for the Orry Matcha + Vocos release (0.2.0).
 
 The model release is installed separately from the source tree. See docs/ORRY_TTS_V2.md.
 """
@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 
 import numpy as np
 
@@ -25,6 +26,13 @@ _SYMBOLS = [
     "-",
 ]
 _SYMBOL_IDS = {symbol: index for index, symbol in enumerate(_SYMBOLS)}
+
+
+def speakable(text):
+    """Reduce an English span (raw source text, e.g. "Dr.", "J.K.", "café") to the
+    a-z, space, apostrophe and hyphen alphabet the voice accepts."""
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z'\- ]", " ", ascii_text.lower())).strip()
 _PAUSE_MS = {"clause": 150, "sentence": 400, "block": 700}
 _MIN_WORDS = 3
 _FIRST_MAX_WORDS = 15
@@ -177,37 +185,19 @@ class OrryEngine:
         })[0]
         return self.vocos.run(None, {"mel": mel})[0].reshape(-1).clip(-1, 1)
 
-    def synthesize(self, text, speed, english_synthesizer=None):
+    def synthesize(self, text, speed):
         """Return mono float audio at 22050 Hz, preserving Normaliser breaks.
 
-        English spans use the legacy platform synthesis callback (and therefore
-        its mandatory voice conversion) until a same-voice English model exists.
+        English spans are spoken by the same voice. This release has no English
+        training, so they sound poor until a bilingual export ships (ADR 0003).
         """
-        from scipy.io import wavfile
-        import tempfile
-
         chunks = _arrange_chunks(self.normaliser.normalise(text), speed)
         audio_chunks = []
         for index, chunk in enumerate(chunks):
             for part in chunk["parts"]:
-                if part["lang"] == "gv":
-                    audio_chunks.append(self._manx_audio(part["text"], speed))
-                elif english_synthesizer is not None:
-                    with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
-                        english_synthesizer(part["text"], tmp.name)
-                        rate, data = wavfile.read(tmp.name)
-                    was_integer = np.issubdtype(data.dtype, np.integer)
-                    if data.ndim == 2:
-                        data = data.mean(axis=1)
-                    data = data.astype(np.float32)
-                    if was_integer:
-                        data /= 32768.0
-                    if rate != 22050:
-                        from scipy.signal import resample_poly
-                        from math import gcd
-                        factor = gcd(rate, 22050)
-                        data = resample_poly(data, 22050 // factor, rate // factor)
-                    audio_chunks.append(np.asarray(data, dtype=np.float32))
+                words = part["text"] if part["lang"] == "gv" else speakable(part["text"])
+                if words:
+                    audio_chunks.append(self._manx_audio(words, speed))
             pause = chunk["pause_ms"] / 1000
             if index < len(chunks) - 1 and audio_chunks and pause:
                 audio_chunks.append(np.zeros(round(22050 * pause), dtype=np.float32))

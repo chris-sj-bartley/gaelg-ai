@@ -8,21 +8,18 @@ A web platform for Manx Gaelic (Gaelg) language technology, providing speech syn
 
 ## Features
 
-- **TTS — Text-to-Speech**: Synthesises Manx text with Orry v2 (Normaliser + Matcha-TTS + Vocos) on CPU. English spans use the legacy v1 voice plus voice conversion; v1 remains available as an API fallback (see `docs/adr/0001-orry-v2-serving.md`).
+- **TTS — Text-to-Speech**: Synthesises Manx text with Orry (Normaliser + Matcha-TTS + Vocos) on CPU; Orry is the only voice and also reads English spans (see `docs/adr/0003-orry-is-the-only-voice.md`).
 - **ASR — Automatic Speech Recognition**: Transcribes spoken Manx Gaelic with a fine-tuned Whisper large-v3 model; English uses stock Whisper.
 - **MT — Machine Translation**: Translates between Manx Gaelic and English using NLLB-200 distilled 600M (both directions).
 - **Timestamping**: Aligns a Manx recording with its transcript to word or phrase level (runs as a subprocess job).
-- **VC — Voice Conversion**: Applied to v1 and English-span output for privacy. The live converter is a Seed-VC sidecar on `127.0.0.1:8100`, reached through the `converter.py` shim in `VC_ROOT`; the original kNN-VC converter is kept beside it as the revert path.
 
 ## Architecture
 
 | Component | Model | Device |
 |---|---|---|
-| TTS (primary) | Orry v2: Matcha-TTS + Vocos ONNX | CPU |
-| TTS (fallback, English spans) | Grad-TTS (graphemic) + HiFi-GAN | `cuda:0` |
+| TTS | Orry: Matcha-TTS + Vocos ONNX | CPU |
 | ASR | Whisper large-v3 (fine-tuned Manx; stock English) | `cuda:1` |
 | MT | NLLB-200 distilled 600M | `cuda:0` |
-| VC | Seed-VC sidecar (kNN-VC as fallback) | separate service |
 
 The backend is a FastAPI application served by Uvicorn as a user-level systemd service (`manx-tts`). The frontend in `frontend/` is the source of truth for the public site; `scripts/deploy-frontend.sh` syncs it to the nginx proxy that serves gaelgai.im.
 
@@ -30,7 +27,7 @@ The backend is a FastAPI application served by Uvicorn as a user-level systemd s
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/synthesize` | Text-to-speech (`engine: "v1"` selects the fallback) |
+| `POST` | `/synthesize` | Text-to-speech with Orry (`text`, optional `speed` 0.5–1.5) |
 | `GET` | `/audio/{filename}` | Retrieve synthesised audio |
 | `POST` | `/transcribe` | Manx speech-to-text (single or multiple files) |
 | `POST` | `/transcribe_en` | English speech-to-text |
@@ -50,7 +47,7 @@ The backend is a FastAPI application served by Uvicorn as a user-level systemd s
 web_platform/
 ├── backend/
 │   ├── main.py              # FastAPI application
-│   ├── orry_tts.py          # Orry v2 engine
+│   ├── orry_tts.py          # Orry engine
 │   ├── health.py            # Which engines /health requires
 │   └── tests/               # Unit tests (python -m unittest discover -s backend/tests)
 ├── frontend/                # Public site (index.html, privacy.html, static/)

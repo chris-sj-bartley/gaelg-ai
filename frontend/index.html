@@ -1158,7 +1158,7 @@ synthBtn.addEventListener('click', async () => {
   await withSpin(async () => {
     try {
       const speed = speedSlider ? (+speedSlider.value)/100 : 1.0;
-      const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, engine:'orry', speed})});
+      const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, speed})});
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Synthesis failed.');
       showAudio(data.audio_url, data.filename);
@@ -1420,7 +1420,7 @@ document.getElementById('translateSpeakBtn').addEventListener('click', async () 
   if (!text) return;
   spkBtn.style.opacity='0.4'; spkBtn.disabled = true;
   try {
-    const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, engine:'orry'})});
+    const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})});
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Synthesis failed.');
     new Audio(`${API_BASE}${data.audio_url}`).play();
