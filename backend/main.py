@@ -30,6 +30,7 @@ from backend.health import health_report
 from backend.jobs import audio_duration, run_engine_job
 from backend.ratelimit import RateLimiter
 from backend.settings import Settings
+from backend import timestamp_store
 
 # ---------------------------------------------------------------------------
 # Logging setup — stdout (systemd journal) + rotating file
@@ -463,7 +464,8 @@ INTERNAL_STEM = "recording"  # uploaded audio saved as this; outputs are recordi
 
 # One job at a time -> each gets all the cores.
 timestamp_sem = asyncio.Semaphore(1)
-# job_id -> {status, created, audio_name, stem, mode, formats, duration_sec, results, error}
+# job_id -> {status, created, audio_name, stem, mode, formats, duration_sec, nj, results, error,
+#          outdir, audio_path, transcript_path}; mirrored to disk by timestamp_store.
 _timestamp_jobs = {}
 
 # download key -> (output-file suffix, media type)
@@ -537,12 +539,22 @@ def _run_timestamper_blocking(audio_path, transcript_path, outdir, mode, formats
     return proc.returncode, tail
 
 
-async def _process_timestamp_job(job_id, audio_path, transcript_path, outdir, stem, mode, formats, nj):
+def _save_job(job_id):
+    try:
+        timestamp_store.save(TIMESTAMP_JOBS_DIR, job_id, _timestamp_jobs[job_id])
+    except Exception:
+        logger.exception(f"[timestamp {job_id}] could not save job state")
+
+
+async def _process_timestamp_job(job_id):
     job = _timestamp_jobs[job_id]
+    audio_path, transcript_path, outdir = job["audio_path"], job["transcript_path"], job["outdir"]
+    stem, mode, formats, nj = job["stem"], job["mode"], job["formats"], job["nj"]
     loop = asyncio.get_running_loop()
     async with timestamp_sem:              # one at a time -> full CPU each
         job["status"] = "running"
         job["started"] = time.time()
+        _save_job(job_id)
         logger.info(f"[timestamp {job_id}] running (mode={mode}, formats={formats}, nj={nj})")
         try:
             rc, tail = await asyncio.wait_for(
@@ -569,6 +581,7 @@ async def _process_timestamp_job(job_id, audio_path, transcript_path, outdir, st
             logger.exception(f"[timestamp {job_id}] crashed")
         finally:
             job["finished"] = time.time()
+            _save_job(job_id)
             # Uploaded audio + transcript are no longer needed once results exist.
             for p in (audio_path, transcript_path):
                 try:
@@ -677,9 +690,12 @@ async def timestamp_submit(
         "nj": nj,
         "results": [],
         "error": None,
+        "outdir": outdir,
+        "audio_path": audio_path,
+        "transcript_path": transcript_path,
     }
-    asyncio.create_task(_process_timestamp_job(
-        job_id, audio_path, transcript_path, outdir, INTERNAL_STEM, mode, ",".join(fmt_list), nj))
+    _save_job(job_id)
+    asyncio.create_task(_process_timestamp_job(job_id))
     logger.info(f"[timestamp {job_id}] queued ({written/1e6:.1f} MB, "
                 f"{'%.0fs' % duration if duration else 'unknown dur'}, nj={nj})")
 
@@ -833,6 +849,13 @@ def create_app(settings=None, engines=None):
         app.state.engines.load_all()
 
         os.makedirs(TIMESTAMP_JOBS_DIR, exist_ok=True)
+        # Bring back Timestamper jobs from before the restart; rerun interrupted ones.
+        jobs, rerun = timestamp_store.load_all(TIMESTAMP_JOBS_DIR)
+        _timestamp_jobs.update(jobs)
+        for job_id in rerun:
+            asyncio.create_task(_process_timestamp_job(job_id))
+        if jobs:
+            logger.info(f"✓ Timestamper: {len(jobs)} saved jobs restored, {len(rerun)} queued again")
 
         # Verify the output directory is writable before serving any requests
         try:
