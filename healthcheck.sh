@@ -7,6 +7,16 @@ LOG_FILE="/exp/exp1/acp24csb/web_platform/logs/healthcheck.log"
 MAX_LOG_LINES=10000
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 
+# cron runs without a user session, so `systemctl --user` can't find the bus
+# unless XDG_RUNTIME_DIR is set. Without this every restart below silently failed.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+# Never restart more than this often: a model that can't load would otherwise
+# take every other tool down with it every couple of minutes.
+RESTART_LOG="/exp/exp1/acp24csb/web_platform/logs/healthcheck.restarts"
+CAP_NOTICE="/exp/exp1/acp24csb/web_platform/logs/healthcheck.capped"
+MAX_RESTARTS_PER_HOUR=3
+
 # Load credentials from .env
 ENV_FILE="/exp/exp1/acp24csb/web_platform/.env"
 if [ -f "$ENV_FILE" ]; then
@@ -30,6 +40,31 @@ log() {
     echo "$TIMESTAMP $1" >> "$LOG_FILE"
 }
 
+# restart_service <reason>: restart unless the hourly cap is reached; once capped,
+# alert at most once an hour and leave the service for a human.
+restart_service() {
+    local now recent
+    now=$(date +%s)
+    recent=$(awk -v t=$((now - 3600)) '$1 > t' "$RESTART_LOG" 2>/dev/null | wc -l)
+    if [ "$recent" -ge "$MAX_RESTARTS_PER_HOUR" ]; then
+        log "ERROR: $1 — $recent restarts in the last hour, not restarting again"
+        if [ -z "$(find "$CAP_NOTICE" -mmin -60 2>/dev/null)" ]; then
+            notify "🛑 *Gaelg AI* — $1. Already restarted $recent times this hour; auto-restart paused, needs a look. ($TIMESTAMP)"
+            touch "$CAP_NOTICE"
+        fi
+        return
+    fi
+    echo "$now" >> "$RESTART_LOG"
+    tail -n 50 "$RESTART_LOG" > "${RESTART_LOG}.tmp" && mv "${RESTART_LOG}.tmp" "$RESTART_LOG"
+    if systemctl --user restart manx-tts; then
+        log "WARNING: $1 — restart triggered"
+        notify "⚠️ *Gaelg AI* — $1. Restarting service. ($TIMESTAMP)"
+    else
+        log "ERROR: $1 — restart FAILED (systemctl exit $?)"
+        notify "🛑 *Gaelg AI* — $1. Restart failed; needs a look. ($TIMESTAMP)"
+    fi
+}
+
 # Trim log if it gets too large
 if [ -f "$LOG_FILE" ] && [ "$(wc -l < "$LOG_FILE")" -gt "$MAX_LOG_LINES" ]; then
     tail -n $((MAX_LOG_LINES / 2)) "$LOG_FILE" > "${LOG_FILE}.tmp" && mv "${LOG_FILE}.tmp" "$LOG_FILE"
@@ -51,10 +86,7 @@ EXIT_CODE=$?
 
 # No response — service is down
 if [ $EXIT_CODE -ne 0 ] || [ -z "$RESPONSE" ]; then
-    log "ERROR: No response from $HEALTH_URL (curl exit $EXIT_CODE) — restarting service"
-    notify "⚠️ *Gaelg AI* — no response from health endpoint. Restarting service. ($(date '+%Y-%m-%d %H:%M:%S'))"
-    systemctl --user restart manx-tts
-    log "INFO: Restart triggered"
+    restart_service "no response from $HEALTH_URL (curl exit $EXIT_CODE)"
     exit 1
 fi
 
@@ -72,8 +104,5 @@ fi
 
 # Service responded but reports unhealthy (at least one model unavailable)
 ERRORS=$(echo "$RESPONSE" | grep -o '"errors":{[^}]*}' || echo "unknown")
-log "WARNING: Service unhealthy — $ERRORS — restarting service"
-notify "⚠️ *Gaelg AI* — service unhealthy: \`$ERRORS\`. Restarting. ($(date '+%Y-%m-%d %H:%M:%S'))"
-systemctl --user restart manx-tts
-log "INFO: Restart triggered"
+restart_service "service unhealthy: \`$ERRORS\`"
 exit 1
