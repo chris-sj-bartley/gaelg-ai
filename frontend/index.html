@@ -134,12 +134,15 @@
       <div class="section-intro"><h2 data-i18n="sec.speak.h2">Text to Speech</h2><p data-i18n="sec.speak.p">Type or paste Manx text and listen to it spoken aloud. Due to compute constraints, text is limited to <strong>500 characters</strong>.</p></div>
       <div class="card card-speak">
         <div class="voice-select">
-          <div class="voice-label" data-i18n="card.voice">Orry · Manx male voice</div>
+          <div class="voice-label" data-i18n="card.voice">Manx Voice</div>
           <div class="voice-row">
             <span class="voice-field-label" data-i18n="lbl.speed">Speed</span>
             <div class="voice-control voice-control-pad">
-              <input type="range" id="speedSlider" class="speed-slider" min="50" max="150" step="5" value="100" aria-label="Speech speed">
-              <span class="speed-val" id="speedVal">100%</span>
+              <div class="speed-control">
+                <input type="range" id="speedSlider" class="speed-slider" min="0" max="4" step="1" value="2" aria-label="Speech speed" aria-valuetext="Default, 110%">
+                <div class="speed-options" aria-hidden="true"><span>Slowest</span><span>Slow</span><span>Default</span><span>Fast</span><span>Fastest</span></div>
+              </div>
+              <span class="speed-val" id="speedVal">Default · 110%</span>
             </div>
           </div>
         </div>

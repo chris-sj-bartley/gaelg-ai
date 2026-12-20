@@ -109,7 +109,7 @@ const T = {
     'sec.translate.h2':   'Translation',
     'sec.translate.p':    'Translate between Manx and English. Due to compute constraints, text is limited to <strong>500 characters</strong>.',
     'sec.about.h2':       'Home',
-    'card.voice':         'Orry · Manx male voice',
+    'card.voice':         'Manx Voice',
     'lbl.speed':          'Speed',
     'placeholder.speak':  "Enter Manx text to synthesise\u2026",
     'btn.synth':          'Synthesise',
@@ -499,7 +499,20 @@ function clearInlineToolError(element) {
 }
 
 const speedSlider=document.getElementById('speedSlider'), speedVal=document.getElementById('speedVal');
-if(speedSlider) speedSlider.addEventListener('input',()=>{ speedVal.textContent=speedSlider.value+'%'; });
+const SPEED_SETTINGS = [
+  {label:'Slowest', percent:50},
+  {label:'Slow', percent:75},
+  {label:'Default', percent:110},
+  {label:'Fast', percent:130},
+  {label:'Fastest', percent:150},
+];
+function selectedSpeed() { return SPEED_SETTINGS[Number(speedSlider?.value) || 0] || SPEED_SETTINGS[2]; }
+function updateSpeedDisplay() {
+  const {label, percent} = selectedSpeed();
+  speedVal.textContent = `${label} · ${percent}%`;
+  speedSlider.setAttribute('aria-valuetext', `${label}, ${percent}%`);
+}
+if(speedSlider) speedSlider.addEventListener('input', updateSpeedDisplay);
 
 synthBtn.addEventListener('click', async () => {
   const text = textInput.value.trim();
@@ -508,7 +521,7 @@ synthBtn.addEventListener('click', async () => {
   hideResult();
   await withSpin(async () => {
     try {
-      const speed = speedSlider ? (+speedSlider.value)/100 : 1.0;
+      const speed = speedSlider ? selectedSpeed().percent/100 : 1.1;
       let payload = {text, speed};
       const releaseCheck = await fetch(`${API_BASE}/orry/normaliser/normalise.mjs`);
       if (releaseCheck.ok) {
