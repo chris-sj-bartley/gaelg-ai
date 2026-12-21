@@ -34,8 +34,8 @@ const spans = async (text) => orrySpans(text, await load())
   .map((c) => c.parts.map((p) => `${p.lang}: ${p.text}`).join(' | ') + ` [${c.break}]`);
 
 test('an English sentence after a Manx one is English, as written', { skip }, async () => {
-  assert.deepEqual(await spans("Ren Brian ynsaghey y Ghaelg da ny paitchyn echey hene. Brian taught Manx to his own children."), [
-    'gv: ren brian ynsaghey y ghaelg da ny paitchyn echey hene [sentence]',
+  assert.deepEqual(await spans("Ren eh ynsaghey y Ghaelg da ny paitchyn echey hene. Brian taught Manx to his own children."), [
+    'gv: ren eh ynsaghey y ghaelg da ny paitchyn echey hene [sentence]',
     'en: Brian taught Manx to his own children [block]',
   ]);
 });
