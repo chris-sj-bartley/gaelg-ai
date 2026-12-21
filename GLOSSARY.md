@@ -25,7 +25,7 @@ The part of an **Orry** release that turns raw text into speakable words and mar
 _Avoid_: preprocessor, cleaner
 
 **Manx detector**:
-The character-trigram model (from manx-reader, built on the Manx Corpus) that decides sentence by sentence whether text is Manx, and splits out quotes and clauses of the other language. Names are read in English unless they are Manx: one of Learn Manx's place names, a Manx name form, or (in a Manx sentence) spelt clearly Manx. It runs before the **Normaliser**.
+The character-trigram model (from manx-reader, built on the Manx Corpus) that decides sentence by sentence whether text is Manx, and splits out quotes and clauses of the other language. Names are read in English unless they are Manx: one of Learn Manx's place names that isn't an English form (Port Erin is English; Purt Chiarn is Manx), a Manx name form, or (in a Manx sentence) spelt clearly Manx. It runs before the **Normaliser**.
 _Avoid_: language ID, classifier (as a name)
 
 **English span**:
