@@ -53,7 +53,7 @@ web_platform/
 │   ├── health.py            # Which engines /health requires
 │   ├── ratelimit.py         # Per-IP sliding-window rate limit
 │   └── tests/               # Route tests with fake engines (python -m unittest discover -s backend/tests)
-├── frontend/                # Public site (index.html, privacy.html, static/)
+├── frontend/                # Public site: index.html (markup), static/css/site.css, static/js/*.js (one file per feature, loaded in order)
 ├── scripts/                 # Deploy, smoke, housekeeping and health-watch scripts
 ├── docs/                    # ADRs, Orry notes, ops handover, archive
 ├── telegram_bot.py          # Telegram monitoring bot (long-polling service)

@@ -56,7 +56,10 @@ jobs:
         run: |
           test -s frontend/index.html
           grep -q "</html>" frontend/index.html
-          grep -q "API_BASE" frontend/index.html
+          grep -q "API_BASE" frontend/static/js/core.js
+          # every script and stylesheet index.html loads must exist
+          for f in $(grep -oE '/static/(js|css)/[a-z-]+\.(js|css)' frontend/index.html); do test -s "frontend$f"; done
+          for f in frontend/static/js/*.js; do node --check "$f"; done
           # TLS material and editor backups must never be committed
           ! ls frontend/*.pem frontend/*.save 2>/dev/null
 
