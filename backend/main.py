@@ -345,7 +345,7 @@ async def synthesize(req: SynthesizeRequest, request: Request):
 @router.get("/orry/normaliser/{asset:path}")
 async def orry_normaliser_asset(asset: str, request: Request):
     """Serve checked browser normaliser assets for a ready bilingual release."""
-    tts = request.app.state.registry.get("tts")
+    tts = _engine(request, "tts", "TTS unavailable")
     engine = getattr(tts, "_orry", None)
     if not getattr(engine, "supports_english", False):
         raise HTTPException(status_code=503, detail="Bilingual Orry is not enabled on this release.")
