@@ -8,12 +8,22 @@ class FakeSynthesizer(Synthesizer):
     def __init__(self, delay=0.0, fail=None):
         super().__init__()
         self.delay, self.fail, self.calls = delay, fail, []
+        self.encoded_calls = []
+        self.supports_encoded = False
 
     def load(self):
         pass
 
     def synthesize(self, text, speed, output_path):
         self.calls.append((text, speed))
+        time.sleep(self.delay)
+        if self.fail:
+            raise RuntimeError(self.fail)
+        with open(output_path, "wb") as f:
+            f.write(b"RIFF fake wav")
+
+    def synthesize_encoded(self, x, english_mask, speed, output_path):
+        self.encoded_calls.append((x, english_mask, speed))
         time.sleep(self.delay)
         if self.fail:
             raise RuntimeError(self.fail)

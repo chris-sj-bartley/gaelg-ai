@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import types
 import unittest
 
 # Before backend.main is imported: keep test traffic out of the real logs/traffic.log.
@@ -63,6 +64,63 @@ class SynthesizeTest(unittest.TestCase):
     def test_legacy_engine_and_gender_fields_are_ignored(self):
         r = client_for().post("/synthesize", json={"text": "Moghrey mie", "engine": "v1", "gender": "female"})
         self.assertEqual(r.status_code, 200)
+
+    def test_speaks_encoded_tokens_with_language_mask_when_enabled(self):
+        tts = FakeSynthesizer()
+        tts.supports_encoded = True
+        client = client_for(loaded_registry(tts=tts))
+        response = client.post("/synthesize", json={
+            "text": "Moghrey, good morning",
+            "speed": 1.1,
+            "x": [0, 14, 25, 0],
+            "english_mask": [0, 0, 1, 1],
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(tts.encoded_calls, [([0, 14, 25, 0], [0.0, 0.0, 1.0, 1.0], 1.1)])
+        self.assertEqual(tts.calls, [])
+
+    def test_rejects_invalid_encoded_language_masks(self):
+        client = client_for()
+        mismatch = client.post("/synthesize", json={
+            "text": "hello", "x": [0, 1], "english_mask": [0],
+        })
+        invalid_value = client.post("/synthesize", json={
+            "text": "hello", "x": [0, 1], "english_mask": [0, 0.5],
+        })
+        invalid_token = client.post("/synthesize", json={
+            "text": "hello", "x": [179], "english_mask": [1],
+        })
+        self.assertEqual(mismatch.status_code, 400)
+        self.assertEqual(invalid_value.status_code, 400)
+        self.assertEqual(invalid_token.status_code, 400)
+
+    def test_encoded_synthesis_is_unavailable_until_a_clean_bilingual_release_is_loaded(self):
+        response = client_for().post("/synthesize", json={
+            "text": "hello", "x": [0, 1], "english_mask": [1, 1],
+        })
+        self.assertEqual(response.status_code, 503)
+
+    def test_normaliser_assets_are_unavailable_without_a_bilingual_release(self):
+        response = client_for().get("/orry/normaliser/normalise.mjs")
+        self.assertEqual(response.status_code, 503)
+
+    def test_serves_only_the_normaliser_module_and_its_data_files(self):
+        root = tempfile.mkdtemp(prefix="gaelgai-normaliser-")
+        os.makedirs(os.path.join(root, "data"))
+        for name, body in (("normalise.mjs", "export const DATA_FILES = [];"), ("data/units.tsv", "km\tkilometre\tkilometres"),
+                           ("cases.json", "{}")):
+            with open(os.path.join(root, name), "w") as f:
+                f.write(body)
+        tts = FakeSynthesizer()
+        tts._orry = types.SimpleNamespace(supports_english=True, normaliser_dir=root)
+        client = client_for(loaded_registry(tts=tts))
+        module = client.get("/orry/normaliser/normalise.mjs")
+        self.assertEqual(module.status_code, 200)
+        self.assertIn("javascript", module.headers["content-type"])
+        self.assertEqual(client.get("/orry/normaliser/data/units.tsv").status_code, 200)
+        self.assertEqual(client.get("/orry/normaliser/cases.json").status_code, 404)
+        self.assertEqual(client.get("/orry/normaliser/data/../../etc.tsv").status_code, 404)
+        self.assertEqual(client.get("/orry/normaliser/data/missing.tsv").status_code, 404)
 
     def test_rejects_empty_and_overlong_text(self):
         client = client_for()

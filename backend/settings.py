@@ -16,6 +16,7 @@ class Settings:
     orry_enabled: bool = True
     orry_threads: int = 1
     orry_warmup: bool = True
+    orry_english_approved: str = ""  # a release version whose English is approved despite its checks
 
     whisper_ckpt: Path = Path(f"{_MODELS}/whisper/save/CKPT+2026-03-21+19-13-49+00")
     whisper_hub: Path = Path(f"{_MODELS}/whisper/save")
@@ -48,6 +49,7 @@ class Settings:
             orry_enabled=get("ORRY_TTS_ENABLED", "true").lower() == "true",
             orry_threads=get("ORRY_ONNX_THREADS", d.orry_threads, int),
             orry_warmup=get("SKIP_ORRY_WARMUP", "false").lower() != "true",
+            orry_english_approved=get("ORRY_ENGLISH_APPROVED", d.orry_english_approved).strip(),
             whisper_ckpt=get("WHISPER_CKPT", d.whisper_ckpt, Path),
             whisper_hub=get("WHISPER_HUB", d.whisper_hub, Path),
             whisper_device=get("WHISPER_DEVICE", d.whisper_device),

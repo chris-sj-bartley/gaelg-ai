@@ -24,6 +24,10 @@ _Avoid_: v2, TTS (as a name for the voice)
 The part of an **Orry** release that turns raw text into speakable words and marks each stretch as Manx or English.
 _Avoid_: preprocessor, cleaner
 
+**Manx detector**:
+The character-trigram model (from manx-reader, built on the Manx Corpus) that decides sentence by sentence whether text is Manx, and splits out quotes and clauses of the other language. Names are read in English unless they are Manx: one of Learn Manx's place names that isn't an English form (Port Erin is English; Purt Chiarn is Manx), a Manx name form, or (in a Manx sentence) spelt clearly Manx. It runs before the **Normaliser**.
+_Avoid_: language ID, classifier (as a name)
+
 **English span**:
-A stretch of input text that the **Normaliser** marks as English rather than Manx; **Orry** speaks it in the same voice.
+A stretch of input text that the **Manx detector** or the **Normaliser** marks as English rather than Manx; **Orry** speaks it in the same voice.
 _Avoid_: English part, code-switch

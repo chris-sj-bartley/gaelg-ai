@@ -1,4 +1,4 @@
-"""CPU inference for the Orry Matcha + Vocos release (0.2.0).
+"""CPU inference for the Orry Matcha + Vocos releases.
 
 The model release is installed separately from the source tree. See docs/ORRY_TTS_V2.md.
 """
@@ -89,17 +89,39 @@ def _arrange_chunks(chunks, rate):
     return out
 
 
+def english_ready(manifest, approved=""):
+    """Whether a release may speak English spans with its English voice.
+
+    A bilingual release (0.4.0) qualifies when it was built from committed source and its
+    English evaluation is not pending. ``approved`` (ORRY_ENGLISH_APPROVED) names one version
+    whose English Chris has approved by ear despite those checks (0.4.0, 2026-12-21).
+    """
+    version = manifest.get("version")
+    if version != "0.4.0":
+        return False
+    if approved and approved == version:
+        return True
+    status = str((manifest.get("english_quality") or {}).get("status", "")).lower()
+    return manifest.get("source_dirty") is False and "pending" not in status
+
+
 class OrryEngine:
-    def __init__(self, release_dir, threads=1):
+    def __init__(self, release_dir, threads=1, english_approved=""):
         self.release_dir = os.path.abspath(release_dir)
         self.voice_dir = os.path.join(self.release_dir, "voice")
         self.normaliser_dir = os.path.join(self.release_dir, "normaliser")
         manifest_path = os.path.join(self.release_dir, "release.json")
         with open(manifest_path, encoding="utf-8") as f:
             self.manifest = json.load(f)
-        if self.manifest.get("version") != "0.2.0":
-            raise ValueError("Expected Orry release version 0.2.0")
+        self.version = self.manifest.get("version")
+        if self.version not in ("0.2.0", "0.3.0", "0.4.0"):
+            raise ValueError(f"Unsupported Orry release version {self.version!r}")
         self._verify_files(manifest_path)
+        self.supports_english = english_ready(self.manifest, english_approved)
+        if self.supports_english and english_approved == self.version:
+            logger.warning("Orry %s speaks English by approval (ORRY_ENGLISH_APPROVED), not by its release checks: "
+                           "source_dirty=%s, english_quality=%r", self.version, self.manifest.get("source_dirty"),
+                           (self.manifest.get("english_quality") or {}).get("status"))
 
         normalise_path = os.path.join(self.normaliser_dir, "normalise.py")
         spec = importlib.util.spec_from_file_location("orry_normalise", normalise_path)
@@ -122,8 +144,11 @@ class OrryEngine:
             os.path.join(self.voice_dir, "vocos.onnx"), options,
             providers=["CPUExecutionProvider"],
         )
-        self.synthesis = self.manifest.get("synthesis") or self.manifest["voice"]["synthesis"]
-        logger.info("Orry 0.2.0 sessions loaded in %.2fs", time.perf_counter() - started)
+        voice = self.manifest.get("voice", {})
+        self.synthesis = self.manifest.get("synthesis") or voice.get("synthesis") or {
+            "temperature": 0.667, "length_scale": 1.0,
+        }
+        logger.info("Orry %s sessions loaded in %.2fs", self.version, time.perf_counter() - started)
 
     def _verify_files(self, manifest_path):
         expected = self.manifest.get(
@@ -143,14 +168,18 @@ class OrryEngine:
         for relative, value in expected.items():
             if relative == "release.json":
                 continue
-            digest = (
-                value.get("md5", value.get("md5sum"))
-                if isinstance(value, dict) else value
-            )
+            if isinstance(value, dict) and value.get("sha256"):
+                algorithm, digest = "sha256", value["sha256"]
+            elif isinstance(value, dict):
+                algorithm, digest = "md5", value.get("md5", value.get("md5sum"))
+            else:
+                algorithm, digest = "md5", value
+            if not digest:
+                raise ValueError("Orry release checksum missing: " + relative)
             path = os.path.join(self.release_dir, relative)
             if not os.path.isfile(path):
                 raise FileNotFoundError("Orry release file missing: " + relative)
-            actual = hashlib.md5()
+            actual = hashlib.new(algorithm)
             with open(path, "rb") as f:
                 for block in iter(lambda: f.read(1024 * 1024), b""):
                     actual.update(block)
@@ -174,6 +203,9 @@ class OrryEngine:
         for symbol_id in sequence:
             interspersed.extend((symbol_id, 0))
         x = np.asarray([interspersed], dtype=np.int64)
+        if self.version == "0.4.0":
+            mask = np.zeros(x.shape, dtype=np.float32)
+            return self._synthesize_encoded(x, mask, speed)
         scales = np.asarray([
             self.synthesis["temperature"],
             self.synthesis["length_scale"] / speed,
@@ -185,6 +217,29 @@ class OrryEngine:
         })[0]
         return self.vocos.run(None, {"mel": mel})[0].reshape(-1).clip(-1, 1)
 
+    def _synthesize_encoded(self, x, english_mask, speed):
+        scales = np.asarray([
+            self.synthesis["temperature"],
+            self.synthesis["length_scale"] / speed,
+        ], dtype=np.float32)
+        mel = self.matcha.run(["mel"], {
+            "x": x,
+            "x_lengths": np.asarray([x.shape[1]], dtype=np.int64),
+            "english_mask": english_mask,
+            "scales": scales,
+        })[0]
+        return self.vocos.run(["wav"], {"mel": mel})[0].reshape(-1).clip(-1, 1)
+
+    def synthesize_encoded(self, x, english_mask, speed):
+        """Synthesize pre-encoded Matcha IDs and their aligned 0/1 language mask."""
+        if not self.supports_english:
+            raise ValueError("Bilingual Orry is not enabled for this release")
+        token_ids = np.asarray(x, dtype=np.int64).reshape(1, -1)
+        language_mask = np.asarray(english_mask, dtype=np.float32).reshape(1, -1)
+        if token_ids.shape != language_mask.shape or not token_ids.shape[1]:
+            raise ValueError("Encoded Matcha IDs and language mask must have equal non-zero lengths")
+        return self._synthesize_encoded(token_ids, language_mask, speed), 22050
+
     def synthesize(self, text, speed):
         """Return mono float audio at 22050 Hz, preserving Normaliser breaks.
 
@@ -192,6 +247,10 @@ class OrryEngine:
         training, so they sound poor until a bilingual export ships (ADR 0003).
         """
         chunks = _arrange_chunks(self.normaliser.normalise(text), speed)
+        if self.version == "0.4.0" and any(
+            part["lang"] != "gv" for chunk in chunks for part in chunk["parts"]
+        ):
+            raise ValueError("English text requires browser phonemisation and a language mask")
         audio_chunks = []
         for index, chunk in enumerate(chunks):
             for part in chunk["parts"]:
