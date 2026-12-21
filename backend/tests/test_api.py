@@ -64,6 +64,41 @@ class SynthesizeTest(unittest.TestCase):
         r = client_for().post("/synthesize", json={"text": "Moghrey mie", "engine": "v1", "gender": "female"})
         self.assertEqual(r.status_code, 200)
 
+    def test_speaks_encoded_tokens_with_language_mask_when_enabled(self):
+        tts = FakeSynthesizer()
+        tts.supports_encoded = True
+        client = client_for(loaded_registry(tts=tts))
+        response = client.post("/synthesize", json={
+            "text": "Moghrey, good morning",
+            "speed": 1.1,
+            "x": [0, 14, 25, 0],
+            "english_mask": [0, 0, 1, 1],
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(tts.encoded_calls, [([0, 14, 25, 0], [0.0, 0.0, 1.0, 1.0], 1.1)])
+        self.assertEqual(tts.calls, [])
+
+    def test_rejects_invalid_encoded_language_masks(self):
+        client = client_for()
+        mismatch = client.post("/synthesize", json={
+            "text": "hello", "x": [0, 1], "english_mask": [0],
+        })
+        invalid_value = client.post("/synthesize", json={
+            "text": "hello", "x": [0, 1], "english_mask": [0, 0.5],
+        })
+        invalid_token = client.post("/synthesize", json={
+            "text": "hello", "x": [179], "english_mask": [1],
+        })
+        self.assertEqual(mismatch.status_code, 400)
+        self.assertEqual(invalid_value.status_code, 400)
+        self.assertEqual(invalid_token.status_code, 400)
+
+    def test_encoded_synthesis_is_unavailable_until_a_clean_bilingual_release_is_loaded(self):
+        response = client_for().post("/synthesize", json={
+            "text": "hello", "x": [0, 1], "english_mask": [1, 1],
+        })
+        self.assertEqual(response.status_code, 503)
+
     def test_rejects_empty_and_overlong_text(self):
         client = client_for()
         self.assertEqual(client.post("/synthesize", json={"text": "   "}).status_code, 400)

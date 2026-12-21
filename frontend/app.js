@@ -509,7 +509,15 @@ synthBtn.addEventListener('click', async () => {
   await withSpin(async () => {
     try {
       const speed = speedSlider ? (+speedSlider.value)/100 : 1.0;
-      const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, speed})});
+      let payload = {text, speed};
+      const releaseCheck = await fetch(`${API_BASE}/orry/normaliser/normalise.mjs`);
+      if (releaseCheck.ok) {
+        const {encodeOrryText} = await import('/orry-bilingual.js');
+        payload = {...payload, ...await encodeOrryText(text)};
+      } else if (releaseCheck.status !== 503 && releaseCheck.status !== 404) {
+        throw new Error('The Orry normaliser could not be loaded.');
+      }
+      const res = await fetch(`${API_BASE}/synthesize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Synthesis failed.');
       showAudio(data.audio_url, data.filename);

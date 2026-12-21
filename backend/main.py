@@ -254,6 +254,8 @@ def _engine(request: Request, key: str, unavailable: str):
 class SynthesizeRequest(BaseModel):
     text: str
     speed: float = 1.0  # synthesis speed multiplier; 1.0 = 100%, clamped to 0.5–1.5 (50–150%)
+    x: Optional[List[int]] = None
+    english_mask: Optional[List[float]] = None
     class Config:
         json_schema_extra = {"example": {"text": "Fastyr mie, kys t'ou?", "speed": 1.0}}
 
@@ -314,13 +316,47 @@ async def synthesize(req: SynthesizeRequest, request: Request):
         raise HTTPException(status_code=400, detail="Text too long (max 500 chars).")
     speed = max(0.5, min(1.5, req.speed))  # clamp to supported 50–150% range
 
+    encoded = req.x is not None or req.english_mask is not None
+    if encoded:
+        if req.x is None or req.english_mask is None:
+            raise HTTPException(status_code=400, detail="Encoded synthesis requires both x and english_mask.")
+        if not req.x or len(req.x) > 8192:
+            raise HTTPException(status_code=400, detail="Encoded synthesis requires 1–8192 token IDs.")
+        if len(req.x) != len(req.english_mask):
+            raise HTTPException(status_code=400, detail="x and english_mask must have the same length.")
+        if any(token < 0 or token > 178 for token in req.x):
+            raise HTTPException(status_code=400, detail="Token IDs must be in the Matcha symbol range 0–178.")
+        if any(mask not in (0.0, 1.0) for mask in req.english_mask):
+            raise HTTPException(status_code=400, detail="english_mask values must be 0 or 1.")
+        if not getattr(tts, "supports_encoded", False):
+            raise HTTPException(status_code=503, detail="Bilingual Orry is not enabled on this release.")
+
     filename    = f"{uuid.uuid4().hex}.wav"
     output_path = os.path.join(settings.output_dir, filename)
+    synthesize = tts.synthesize_encoded if encoded else tts.synthesize
+    args = (req.x, req.english_mask, speed, output_path) if encoded else (text, speed, output_path)
     await run_engine_job(tts_sem, settings.synthesize_timeout, "Synthesis",
-                         tts.synthesize, text, speed, output_path, output_path=output_path)
+                         synthesize, *args, output_path=output_path)
 
     record_request("tts")
     return {"audio_url": f"/audio/{filename}", "filename": filename, "voice": "Orry"}
+
+
+@router.get("/orry/normaliser/{asset:path}")
+async def orry_normaliser_asset(asset: str, request: Request):
+    """Serve checked browser normaliser assets for a ready bilingual release."""
+    tts = request.app.state.registry.get("tts")
+    engine = getattr(tts, "_orry", None)
+    if not getattr(engine, "supports_english", False):
+        raise HTTPException(status_code=503, detail="Bilingual Orry is not enabled on this release.")
+    if asset != "normalise.mjs" and not (asset.startswith("data/") and asset.endswith(".tsv")):
+        raise HTTPException(status_code=404, detail="Normaliser asset not found.")
+    path = os.path.realpath(os.path.join(engine.normaliser_dir, asset))
+    root = os.path.realpath(engine.normaliser_dir) + os.sep
+    if not path.startswith(root) or not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Normaliser asset not found.")
+    media_type = "text/javascript" if asset.endswith(".mjs") else "text/plain"
+    return FileResponse(path, media_type=media_type)
 
 
 @router.get("/audio/{filename}")

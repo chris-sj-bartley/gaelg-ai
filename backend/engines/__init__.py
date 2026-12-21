@@ -29,8 +29,14 @@ class Engine:
 
 
 class Synthesizer(Engine):
+    supports_encoded = False
+
     def synthesize(self, text, speed, output_path):
         """Speak text at speed (0.5–1.5) into a 16-bit WAV at output_path."""
+        raise NotImplementedError
+
+    def synthesize_encoded(self, x, english_mask, speed, output_path):
+        """Speak Matcha token IDs with a parallel 0/1 English language mask."""
         raise NotImplementedError
 
 
