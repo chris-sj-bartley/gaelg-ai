@@ -8,12 +8,14 @@ Orry (Matcha-TTS + Vocos, with its own Manx Normaliser) is the platform's only s
 2. At startup, verify every file against `release.json`, load the Python Normaliser, and create CPU ONNX sessions with one inference thread by default (`ORRY_ONNX_THREADS`).
 3. `POST /synthesize` takes `text` and `speed`. Manx and any English spans the Normaliser marks are both spoken by Orry; English spans are first reduced to the voice's a–z alphabet (`backend/orry_tts.py: speakable`).
 4. `ORRY_TTS_ENABLED=false` switches synthesis off; `/synthesize` then returns 503 and `/health` stops requiring it.
+5. A bilingual release (0.4.0) speaks English only if it passes its checks (committed source, English evaluation not pending) or `ORRY_ENGLISH_APPROVED` names its version (`docs/adr/0004-bilingual-orry-by-approval.md`). Then `/orry/normaliser/` serves the browser Normaliser, and the page sends `/synthesize` encoded symbol IDs `x` and an `english_mask` it made with the Manx detector, the Normaliser and espeak-ng (`frontend/orry-bilingual.js`). Otherwise `/orry/normaliser/` returns 503 and the page sends plain text.
 
 ## Releases
 
-- **0.2.0** (2026-12-16, `manx_tts` d2eef2c6): Manx-only CHR-111 voice on a LibriTTS 2518 base. Deployed.
+- **0.2.0** (2026-12-16, `manx_tts` d2eef2c6): Manx-only CHR-111 voice on a LibriTTS 2518 base.
 - **0.3.0** (2026-12-18, `manx_tts` 0cdcc0d3): byte-identical voice and Normaliser files to 0.2.0; only the manifest differs. Copied to `model_instances/orry-0.3.0`, not deployed.
-- **Bilingual voice**: trained in `manx_tts` (`bilingual-voice`: English adapters on frozen Manx weights, English read as espeak-ng `en-gb` phonemes with a language flag) but not yet exported to ONNX. Adopting it needs a new release with the extra graph inputs and espeak-ng on cassini. Until then English is read by the Manx-trained voice and sounds poor.
+- **0.2.0** was the deployed voice until 0.4.0.
+- **0.4.0** (2026-12-21, `manx_tts` 0cdcc0d, built dirty): the bilingual voice (English adapters on frozen Manx weights; English as espeak-ng `en-gb` phonemes with a language mask). Copied from Titan to `model_instances/orry-0.4.0`; its English evaluation is pending, so it runs with `ORRY_ENGLISH_APPROVED=0.4.0` (ADR 0004). Loads in about 10 s on cassini.
 
 ## Cassini validation (0.2.0)
 

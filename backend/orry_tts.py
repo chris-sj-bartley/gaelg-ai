@@ -89,8 +89,24 @@ def _arrange_chunks(chunks, rate):
     return out
 
 
+def english_ready(manifest, approved=""):
+    """Whether a release may speak English spans with its English voice.
+
+    A bilingual release (0.4.0) qualifies when it was built from committed source and its
+    English evaluation is not pending. ``approved`` (ORRY_ENGLISH_APPROVED) names one version
+    whose English Chris has approved by ear despite those checks (0.4.0, 2026-12-21).
+    """
+    version = manifest.get("version")
+    if version != "0.4.0":
+        return False
+    if approved and approved == version:
+        return True
+    status = str((manifest.get("english_quality") or {}).get("status", "")).lower()
+    return manifest.get("source_dirty") is False and "pending" not in status
+
+
 class OrryEngine:
-    def __init__(self, release_dir, threads=1):
+    def __init__(self, release_dir, threads=1, english_approved=""):
         self.release_dir = os.path.abspath(release_dir)
         self.voice_dir = os.path.join(self.release_dir, "voice")
         self.normaliser_dir = os.path.join(self.release_dir, "normaliser")
@@ -101,13 +117,11 @@ class OrryEngine:
         if self.version not in ("0.2.0", "0.3.0", "0.4.0"):
             raise ValueError(f"Unsupported Orry release version {self.version!r}")
         self._verify_files(manifest_path)
-        quality = self.manifest.get("english_quality") or {}
-        quality_status = str(quality.get("status", "")).lower()
-        self.supports_english = (
-            self.version == "0.4.0"
-            and self.manifest.get("source_dirty") is False
-            and "pending" not in quality_status
-        )
+        self.supports_english = english_ready(self.manifest, english_approved)
+        if self.supports_english and english_approved == self.version:
+            logger.warning("Orry %s speaks English by approval (ORRY_ENGLISH_APPROVED), not by its release checks: "
+                           "source_dirty=%s, english_quality=%r", self.version, self.manifest.get("source_dirty"),
+                           (self.manifest.get("english_quality") or {}).get("status"))
 
         normalise_path = os.path.join(self.normaliser_dir, "normalise.py")
         spec = importlib.util.spec_from_file_location("orry_normalise", normalise_path)

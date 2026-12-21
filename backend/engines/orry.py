@@ -16,7 +16,8 @@ class OrrySynthesizer(Synthesizer):
     def load(self):
         from backend.orry_tts import OrryEngine
 
-        self._orry = OrryEngine(self.settings.orry_release_dir, threads=self.settings.orry_threads)
+        self._orry = OrryEngine(self.settings.orry_release_dir, threads=self.settings.orry_threads,
+                                english_approved=self.settings.orry_english_approved)
         logger.info("Orry %s loaded from %s", self._orry.manifest.get("version"), self.settings.orry_release_dir)
         if self.settings.orry_warmup:
             with tempfile.NamedTemporaryFile(suffix=".wav") as warm:
