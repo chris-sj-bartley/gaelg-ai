@@ -59,6 +59,10 @@ jobs:
           test -s frontend/app.css
           test -s frontend/app.js
           grep -q "API_BASE" frontend/app.js
+          # ES modules must parse: a syntax error in one fails only at runtime, in the browser
+          for f in frontend/*.js; do node --check "$f"; done
+          # Detector and span tests; they skip without an Orry release, which CI does not have
+          node --test frontend/tests/*.test.mjs
           # TLS material and editor backups must never be committed
           ! ls frontend/*.pem frontend/*.save 2>/dev/null
 

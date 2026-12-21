@@ -1,14 +1,16 @@
 import { phonemize } from '/static/phonemizer-espeak-ng-1.2.1.js';
+import { orrySpans } from './orry-spans.js';
 
 const SYMBOLS = [
   '_', ...';:,.!?¡¿—…"«»“” ', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
-  ...'ɑɐɒæɓʙβɔɕçɗɖðʤəɘɚɛɜɝɞɟʄɡɠɢʛɦɧħɥʜɨɪʝɭɬɫɮʟɱɯɰŋɳɲɴøɵɸθœɶʘɹɺɾɻʀʁɽʂʃʈʧʉʊʋⱱʌɣɤʍχʎʏʑʐʒʔʡʕʢǀǁǂǃˈˌːˑʼʴʰʱʲʷˠˤ˞↓↑→↗↘'̩'ᵻ',
+  ...'ɑɐɒæɓʙβɔɕçɗɖðʤəɘɚɛɜɝɞɟʄɡɠɢʛɦɧħɥʜɨɪʝɭɬɫɮʟɱɯɰŋɳɲɴøɵɸθœɶʘɹɺɾɻʀʁɽʂʃʈʧʉʊʋⱱʌɣɤʍχʎʏʑʐʒʔʡʕʢǀǁǂǃˈˌːˑʼʴʰʱʲʷˠˤ˞↓↑→↗↘\'\u0329\'ᵻ',
   '-',
 ];
 const SYMBOL_IDS = new Map(SYMBOLS.map((symbol, index) => [symbol, index]));
 if (SYMBOLS.length !== 179) throw new Error('Orry Matcha symbol table is out of sync with the release.');
 let normaliserPromise;
 let unitsPromise;
+let modelPromise;
 
 async function loadNormaliser() {
   if (!normaliserPromise) normaliserPromise = (async () => {
@@ -22,6 +24,14 @@ async function loadNormaliser() {
     return new Normaliser(data);
   })();
   return normaliserPromise;
+}
+
+async function loadDetectorModel() {
+  if (!modelPromise) modelPromise = fetch('/static/orry-detector.json').then(async (response) => {
+    if (!response.ok) throw new Error('The Manx detector is unavailable.');
+    return response.json();
+  });
+  return modelPromise;
 }
 
 async function loadUnits() {
@@ -99,9 +109,9 @@ async function appendEnglish(target, rawText, units) {
 }
 
 export async function encodeOrryText(text) {
-  const [normaliser, units] = await Promise.all([loadNormaliser(), loadUnits()]);
+  const [normaliser, units, model] = await Promise.all([loadNormaliser(), loadUnits(), loadDetectorModel()]);
   const result = { x: [0], english_mask: [0] };
-  for (const chunk of normaliser.normalise(text)) {
+  for (const chunk of orrySpans(text, { normaliser, model })) {
     for (const part of chunk.parts) {
       if (part.lang === 'gv') appendText(result, part.text.toLowerCase(), 0);
       else await appendEnglish(result, part.text, units);
@@ -110,8 +120,8 @@ export async function encodeOrryText(text) {
       result.x.push(0);
       result.english_mask.push(language);
     }
-    const boundary = chunk.break === 'clause' ? ',' : '.';
-    appendText(result, boundary, 0);
+    // A language switch inside a sentence (break "none") runs on with no punctuation, as one phrase.
+    if (chunk.break !== 'none') appendText(result, chunk.break === 'clause' ? ',' : '.', 0);
   }
   if (result.x.length > 1) {
     result.x.pop();
