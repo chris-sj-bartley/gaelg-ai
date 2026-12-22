@@ -636,7 +636,7 @@ function clearInlineToolError(element) {
   element.style.fontStyle = '';
 }
 
-const speedSlider=document.getElementById('speedSlider'), speedVal=document.getElementById('speedVal');
+const speedSlider=document.getElementById('speedSlider');
 const SPEED_SETTINGS = [
   {label:'Slowest', percent:50},
   {label:'Slow', percent:75},
@@ -646,9 +646,8 @@ const SPEED_SETTINGS = [
 ];
 function selectedSpeed() { return SPEED_SETTINGS[Number(speedSlider?.value) || 0] || SPEED_SETTINGS[2]; }
 function updateSpeedDisplay() {
-  const {label, percent} = selectedSpeed();
-  speedVal.textContent = `${label} · ${percent}%`;
-  speedSlider.setAttribute('aria-valuetext', `${label}, ${percent}%`);
+  speedSlider.setAttribute('aria-valuetext', selectedSpeed().label);
+  speedSlider.style.setProperty('--chosen', speedSlider.value / speedSlider.max);
 }
 if(speedSlider) speedSlider.addEventListener('input', updateSpeedDisplay);
 
