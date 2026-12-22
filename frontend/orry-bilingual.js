@@ -1,14 +1,8 @@
 import { phonemize } from '/static/phonemizer-espeak-ng-1.2.1.js';
 import { orrySpans } from './orry-spans.js';
 import { expandEnglish } from './orry-english.js';
+import { OrryUtterance } from './orry-encode.js';
 
-const SYMBOLS = [
-  '_', ...';:,.!?¡¿—…"«»“” ', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
-  ...'ɑɐɒæɓʙβɔɕçɗɖðʤəɘɚɛɜɝɞɟʄɡɠɢʛɦɧħɥʜɨɪʝɭɬɫɮʟɱɯɰŋɳɲɴøɵɸθœɶʘɹɺɾɻʀʁɽʂʃʈʧʉʊʋⱱʌɣɤʍχʎʏʑʐʒʔʡʕʢǀǁǂǃˈˌːˑʼʴʰʱʲʷˠˤ˞↓↑→↗↘\'\u0329\'ᵻ',
-  '-',
-];
-const SYMBOL_IDS = new Map(SYMBOLS.map((symbol, index) => [symbol, index]));
-if (SYMBOLS.length !== 179) throw new Error('Orry Matcha symbol table is out of sync with the release.');
 let normaliserPromise;
 let unitsPromise;
 let modelPromise;
@@ -44,15 +38,6 @@ async function loadUnits() {
 }
 
 
-function appendText(target, text, language) {
-  for (const symbol of text) {
-    const id = SYMBOL_IDS.get(symbol);
-    if (id === undefined) throw new Error(`Orry cannot encode phoneme ${JSON.stringify(symbol)}.`);
-    target.x.push(id, 0);
-    target.english_mask.push(language, language);
-  }
-}
-
 async function appendEnglish(target, rawText, units) {
   const text = expandEnglish(rawText, units);
   // The wasm wrapper returns one IPA string per punctuation-delimited clause.
@@ -63,31 +48,22 @@ async function appendEnglish(target, rawText, units) {
     const words = clause.slice(0, punctuation ? -1 : undefined).trim();
     if (words) {
       const phones = await phonemize(words, 'en-gb');
-      if (phones.length) appendText(target, phones.join(' '), 1);
+      if (phones.length) target.words(phones.join(' '), 1);
     }
-    if (punctuation) appendText(target, punctuation, 1);
+    if (punctuation) target.punctuation(punctuation);
   }
 }
 
 export async function encodeOrryText(text) {
   const [normaliser, units, model] = await Promise.all([loadNormaliser(), loadUnits(), loadDetectorModel()]);
-  const result = { x: [0], english_mask: [0] };
+  const utterance = new OrryUtterance();
   for (const chunk of orrySpans(text, { normaliser, model })) {
     for (const part of chunk.parts) {
-      if (part.lang === 'gv') appendText(result, part.text.toLowerCase(), 0);
-      else await appendEnglish(result, part.text, units);
-      // A zero boundary with the span's language keeps mask alignment at joins.
-      const language = part.lang === 'en' ? 1 : 0;
-      result.x.push(0);
-      result.english_mask.push(language);
+      if (part.lang === 'gv') utterance.words(part.text.toLowerCase(), 0);
+      else await appendEnglish(utterance, part.text, units);
     }
     // A language switch inside a sentence (break "none") runs on with no punctuation, as one phrase.
-    if (chunk.break !== 'none') appendText(result, chunk.break === 'clause' ? ',' : '.', 0);
+    if (chunk.break !== 'none') utterance.punctuation(chunk.break === 'clause' ? ',' : '.');
   }
-  if (result.x.length > 1) {
-    result.x.pop();
-    result.english_mask.pop();
-  }
-  if (result.x.length < 2) throw new Error('Text contains no speech after Manx normalisation.');
-  return result;
+  return utterance.encode();
 }
