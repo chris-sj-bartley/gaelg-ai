@@ -342,6 +342,8 @@ function settleHero(direction = heroDirection) {
   const duration = Math.max(200, Math.min(HERO_TRANSITION_MS, 2.8 * remaining / Math.max(heroSpeed, 0.01)));
   playHero(target, Math.round(duration), 'cubic-bezier(0.22,0.61,0.36,1)');
 }
+// Never leave the hero stuck: until this browser has been seen to report a wheel's release, a long pause completes it.
+let heroPauseTimer = null, heroReleaseSeen = false;
 window.addEventListener('scroll', () => {
   if (!onRunway()) return;
   if (heroHoldTimer) {                          // a scroll already under way can land after the hold began
@@ -354,14 +356,21 @@ window.addEventListener('scroll', () => {
   trackHeroDrag(delta, performance.now());
   setHeroProgress(window.scrollY >= travel - 1 ? 1 : window.scrollY / travel);
   const wheeling = heroWheel && performance.now() - heroWheelTime < 200;
-  if (heroPartway()) { if (wheeling && (heroWheel.coasting || !heroWheel.trackpad)) settleHero(); }
+  clearTimeout(heroPauseTimer);
+  if (heroPartway()) {
+    if (wheeling && (heroWheel.coasting || !heroWheel.trackpad)) settleHero();
+    else if (!heroReleaseSeen) heroPauseTimer = setTimeout(() => settleHero(), 1500);
+  }
   else if (wheeling && heroProgress === 1) holdPage();
 }, {passive:true});
-document.addEventListener('scrollend', () => { if (onRunway() && heroTouchY === null) settleHero(); });
+document.addEventListener('scrollend', () => {
+  if (!onRunway() || heroTouchY !== null) return;
+  if (heroPartway() && performance.now() - heroWheelTime < 1000) heroReleaseSeen = true;
+  settleHero();
+});
 
 // Without scrollend (Safari before 26.2) a short pause has to stand in for the release.
 const HERO_PAUSE_MS = 150;
-let heroPauseTimer = null;
 import('/hero-gesture.js').then(({ WheelStream }) => {
   const stream = new WheelStream();
   window.addEventListener('wheel', e => {
