@@ -8,7 +8,7 @@ Orry (Matcha-TTS + Vocos, with its own Manx Normaliser) is the platform's only s
 2. At startup, verify every file against `release.json`, load the Python Normaliser, and create CPU ONNX sessions with one inference thread by default (`ORRY_ONNX_THREADS`).
 3. `POST /synthesize` takes `text` and `speed`. Manx and any English spans the Normaliser marks are both spoken by Orry; English spans are first reduced to the voice's a–z alphabet (`backend/orry_tts.py: speakable`).
 4. `ORRY_TTS_ENABLED=false` switches synthesis off; `/synthesize` then returns 503 and `/health` stops requiring it.
-5. A bilingual release (0.4.0) speaks English only if it passes its checks (committed source, English evaluation not pending) or `ORRY_ENGLISH_APPROVED` names its version (`docs/adr/0004-bilingual-orry-by-approval.md`). Then `/orry/normaliser/` serves the browser Normaliser, and the page sends `/synthesize` encoded symbol IDs `x` and an `english_mask` it made with the Manx detector, the Normaliser and espeak-ng (`frontend/orry-bilingual.js`). Otherwise `/orry/normaliser/` returns 503 and the page sends plain text.
+5. A bilingual release (0.4.0) speaks English only if it passes its checks (committed source, English evaluation not pending) or `ORRY_ENGLISH_APPROVED` names its version (`docs/adr/0004-bilingual-orry-by-approval.md`). Then `/orry/normaliser/` serves the browser Normaliser, and the page sends `/synthesize` encoded symbol IDs `x` and an `english_mask` it made with the Manx detector, the Normaliser and espeak-ng (`frontend/orry-bilingual.js`; `frontend/orry-encode.js` puts spaces at joins and zeros between symbols and at both ends, as the release requires). Otherwise `/orry/normaliser/` returns 503 and the page sends plain text.
 
 ## Releases
 
