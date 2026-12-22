@@ -4,7 +4,7 @@ Orry (Matcha-TTS + Vocos, with its own Manx Normaliser) is the platform's only s
 
 ## Serving implementation
 
-1. Keep the release outside the repository at `ORRY_RELEASE_DIR` (default `/exp/exp1/acp24csb/model_instances/orry-0.2.0`).
+1. Keep the release outside the repository at `ORRY_RELEASE_DIR` (default `/exp/exp1/acp24csb/model_instances/orry-0.4.0`).
 2. At startup, verify every file against `release.json`, load the Python Normaliser, and create CPU ONNX sessions with one inference thread by default (`ORRY_ONNX_THREADS`).
 3. `POST /synthesize` takes `text` and `speed`. Manx and any English spans the Normaliser marks are both spoken by Orry; English spans are first reduced to the voice's a–z alphabet (`backend/orry_tts.py: speakable`).
 4. `ORRY_TTS_ENABLED=false` switches synthesis off; `/synthesize` then returns 503 and `/health` stops requiring it.
