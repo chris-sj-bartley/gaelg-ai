@@ -197,19 +197,27 @@ textarea::placeholder{color:#b0a090;}
 .voice-control{flex:1;display:flex;border-left:1.5px solid var(--orange-rule);}
 .voice-control-pad{align-items:center;gap:0.75rem;padding:0.65rem 1rem;}
 .speed-control{flex:1;display:flex;flex-direction:column;gap:0.35rem;min-width:0;}
-.speed-slider{width:100%;accent-color:var(--orange-mid);min-width:0;cursor:pointer;}
+/* The track is the input's own background, so one rule serves every browser: a bar at each of the
+   five steps (thumb centres run from 8px to 100% - 8px) over a fill up to the thumb. */
+.speed-slider{--chosen:0.5;--tick:linear-gradient(#8a6040,#8a6040);--fill:calc(8px + (100% - 16px) * var(--chosen));-webkit-appearance:none;appearance:none;display:block;width:100%;height:16px;margin:0;min-width:0;cursor:pointer;border-radius:8px;background:
+  var(--tick) calc(7px + (100% - 14px) * 0) 50%/2px 8px no-repeat,
+  var(--tick) calc(7px + (100% - 14px) * 0.25) 50%/2px 8px no-repeat,
+  var(--tick) calc(7px + (100% - 14px) * 0.5) 50%/2px 8px no-repeat,
+  var(--tick) calc(7px + (100% - 14px) * 0.75) 50%/2px 8px no-repeat,
+  var(--tick) calc(7px + (100% - 14px) * 1) 50%/2px 8px no-repeat,
+  linear-gradient(90deg,#f0b48c var(--fill),var(--orange-rule) var(--fill));}
+.speed-slider::-webkit-slider-runnable-track{height:16px;background:none;}
+.speed-slider::-moz-range-track{height:16px;background:none;}
+.speed-slider::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border:0;border-radius:50%;background:var(--orange-mid);}
+.speed-slider::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--orange-mid);}
+.speed-slider:focus-visible{outline:2px solid var(--orange-mid);outline-offset:3px;}
 .speed-options{display:flex;justify-content:space-between;padding:0 8px;font-family:var(--mono);font-size:0.55rem;color:#8a6040;line-height:1.2;white-space:nowrap;}
 /* zero-width boxes, so each label centres on its slider stop */
 .speed-options span{width:0;display:flex;justify-content:center;}
 .speed-options span:first-child{justify-content:flex-start;margin-left:-8px;}
 .speed-options span:last-child{justify-content:flex-end;margin-right:-8px;}
-.speed-val{font-family:var(--mono);font-size:0.7rem;color:var(--orange-mid);min-width:10ch;text-align:right;}
-@media (max-width:600px){
-  .voice-control-pad{flex-wrap:wrap;}
-  .speed-control{flex-basis:100%;}
-  .speed-options{display:none;}
-  .speed-val{flex:1;text-align:center;}
-}
+/* no room for all five on a phone; the bars still mark every step */
+@media (max-width:600px){.speed-options span:nth-child(even){visibility:hidden;}}
 .ls-title{font-family:var(--mono);font-size:0.78rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--orange-mid);padding:0.7rem 1rem;border-bottom:1.5px solid var(--orange-rule);text-align:center;background:#fff;}
 .ls-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.25rem;position:relative;}
 .listen-icon-btn{width:88px;height:88px;border-radius:50%;border:1.5px solid var(--orange-mid);background:#fff;color:var(--orange-mid);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background var(--transition),color var(--transition),transform 0.12s;}
