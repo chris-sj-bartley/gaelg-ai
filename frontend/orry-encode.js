@@ -10,6 +10,8 @@ export const SYMBOLS = [
 const SYMBOL_IDS = new Map(SYMBOLS.map((symbol, index) => [symbol, index]));
 if (SYMBOLS.length !== 179) throw new Error('Orry Matcha symbol table is out of sync with the release.');
 
+const MARKS = ',.;:!?';
+
 export class OrryUtterance {
   #symbols = []; // [symbol, language]
 
@@ -24,11 +26,14 @@ export class OrryUtterance {
   /** Closes the words before it, so it takes their language. A second mark in a row is dropped. */
   punctuation(mark) {
     const last = this.#symbols.at(-1);
-    if (last && !',.;:!?'.includes(last[0])) this.#symbols.push([mark, last[1]]);
+    if (last && !MARKS.includes(last[0])) this.#symbols.push([mark, last[1]]);
   }
 
   /** { x, english_mask }. The zero after the last symbol matters: without it the final sound is clipped. */
   encode() {
+    // After a Manx word the voice speaks a closing mark as an extra syllable; after English it needs one.
+    const [mark, spoken] = this.#symbols.at(-1) ?? [];
+    if (spoken === 0 && MARKS.includes(mark)) this.#symbols.pop();
     if (!this.#symbols.length) throw new Error('Text contains no speech after Manx normalisation.');
     const x = [0];
     const english_mask = [this.#symbols[0][1]];
