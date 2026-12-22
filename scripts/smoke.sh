@@ -2,7 +2,7 @@
 set -euo pipefail
 BASE="${1:?usage: smoke.sh <base-url> [curl-extra-args]}"
 shift
-EXTRA=("$@")   # e.g. -u user:pass for staging basic-auth
+EXTRA=("$@")   # e.g. -u user:pass
 
 # Buffer the page before grepping: with pipefail, `curl | grep -q` fails once the
 # page outgrows one pipe buffer (grep exits at first match, curl gets SIGPIPE).
@@ -16,7 +16,7 @@ d = json.load(sys.stdin)
 if d['status'] not in ('healthy', 'unhealthy'):
     sys.exit(1)
 errors = d.get('errors') or {}
-# on CPU staging, GPU models may be slow/absent — only fail if nothing loaded
+# GPU models may still be loading — only fail if nothing loaded
 loaded = [k for k,v in d['models'].items() if v]
 if not loaded:
     print('smoke FAILED: no models loaded')
