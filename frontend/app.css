@@ -98,6 +98,17 @@ html.hero-transition-enabled .site-nav,html.hero-transition-enabled .hamburger{t
 html.hero-transition-enabled #splash{transition:transform var(--hero-duration) var(--hero-easing);}
 #splash.collapsed{pointer-events:none;}
 body.at-home{overflow:hidden;}
+/* With a mouse or trackpad, the page itself scrolls through the transition, so the browser can
+   say when a trackpad gesture ends: .hero-runway adds the hero's travel to the page's height,
+   and .page stays pinned under the hero until that much has been scrolled. */
+.page{flex:1 0 auto;display:flex;flex-direction:column;}
+html.has-runway .page{position:sticky;top:calc(64px + var(--maintenance-height,0px));min-height:calc(100vh - 64px - var(--maintenance-height,0px));}
+html.has-runway .hero-runway{flex:none;height:calc(100vh - 64px);height:calc(100dvh - 64px);}
+html.has-runway body.at-home{overflow:visible;}
+html.has-runway:has(body.at-home){scrollbar-width:none;}
+html.has-runway:has(body.at-home)::-webkit-scrollbar{display:none;}
+html.hero-partway #splash{overflow:hidden;}
+html.hero-hold{overflow:hidden;}
 
 /* Photo: James Qualtrough, Unsplash License (free to use, no attribution required). */
 #splashHero{--hero-photo:url('/static/hero/fleshwick-valley-2400.jpg');flex:1 0 auto;display:flex;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(10,22,15,0.55) 0%,rgba(10,22,15,0.1) 30%,rgba(10,22,15,0.85) 100%),var(--hero-photo) center 55%/cover no-repeat;background-attachment:scroll,fixed;opacity:calc(1 - var(--hero-progress));}
