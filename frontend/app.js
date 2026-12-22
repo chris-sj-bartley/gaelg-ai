@@ -277,7 +277,8 @@ window.addEventListener('resize', () => {
 // Browsers only say when fingers leave a trackpad (scrollend) if they did the scrolling
 // themselves. So where the main pointer is a mouse or trackpad, the page has a runway: scrolling
 // from 0 to heroTravel() lifts the hero, and Home starts after it. Tabs with a hash have none.
-const HERO_RUNWAY = matchMedia('(pointer: fine)').matches && 'onscrollend' in window;
+const HERO_RUNWAY = matchMedia('(pointer: fine)').matches && 'onscrollend' in window
+  && !!document.querySelector('.hero-runway');  // missing from an index.html cached before it existed
 function onRunway() { return document.documentElement.classList.contains('has-runway'); }
 function homeTop() { return onRunway() ? heroTravel() : 0; }
 function layHeroRunway() {
