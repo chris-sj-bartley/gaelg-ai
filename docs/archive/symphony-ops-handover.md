@@ -1,5 +1,7 @@
 # Symphony-Ops Handover — Agentic management of manx-ai.shef.ac.uk
 
+> Archived 2026-12-22. Staging, `promote.sh`, `health-watch.sh`, `housekeeping.sh` and the Linear escalation were retired; `healthcheck.sh` still restarts prod. Everything below is historical.
+
 Orchestration pattern mirrors the Titan symphony setup exactly: same `acp24csb`
 account, same default `~/.claude` auth, same `symphony@.service` user unit.
 No separate OS user, no `CLAUDE_CONFIG_DIR`.

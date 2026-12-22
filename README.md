@@ -54,8 +54,8 @@ web_platform/
 │   ├── ratelimit.py         # Per-IP sliding-window rate limit
 │   └── tests/               # Route tests with fake engines (python -m unittest discover -s backend/tests)
 ├── frontend/                # Public site (index.html, privacy.html, static/)
-├── scripts/                 # Deploy, smoke, housekeeping and health-watch scripts
-├── docs/                    # ADRs, Orry notes, ops handover, archive
+├── scripts/                 # Deploy, smoke-test and timestamper scripts
+├── docs/                    # ADRs, Orry notes, archive
 ├── telegram_bot.py          # Telegram monitoring bot (long-polling service)
 ├── healthcheck.sh           # Cron health check and auto-restart
 ├── manx-tts-user.service    # Systemd user unit for the backend
@@ -80,5 +80,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now manx-tts gaelg-bot
 loginctl enable-linger
 ```
+
+Deploy the backend with `scripts/deploy-backend.sh`: it pulls `master`, installs requirements and restarts `manx-tts`. Check it with `scripts/smoke.sh http://143.167.8.81:8000`.
 
 Deploy the frontend with `scripts/deploy-frontend.sh` (`--dry-run` first). It never deletes files on the server, so remove dropped assets there by hand.
