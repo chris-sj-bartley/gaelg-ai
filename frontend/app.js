@@ -223,12 +223,14 @@ function showHome() {
 }
 
 // ── Home ⇄ About scroll transition ────────────────────────────────────
-// Once the hero itself reaches its bottom, further scroll distance controls how
-// far it lifts. The same progress value runs backwards from the top of About.
+// Once the hero itself reaches its bottom, further scrolling lifts it. A mouse wheel
+// plays the whole transition; a touchscreen or trackpad drags it, and it completes on
+// release. The same progress value runs backwards from the top of About.
 let heroProgress = 0;
 const HERO_TRANSITION_MS = 550;
 let heroTransitioning = false, heroTransitionTimer = null;
-function setHeroProgress(value, animate = false) {
+function heroTravel() { return Math.max(0, splash.clientHeight - siteHeader.getBoundingClientRect().height); }
+function setHeroProgress(value, animate = false, duration = HERO_TRANSITION_MS, easing = 'cubic-bezier(0.4,0,0.2,1)') {
   const nextProgress = Math.max(0, Math.min(1, value));
   const shouldAnimate = animate && nextProgress !== heroProgress;
   clearTimeout(heroTransitionTimer);
@@ -236,6 +238,8 @@ function setHeroProgress(value, animate = false) {
   splash.style.visibility = nextProgress < 1 || shouldAnimate ? 'visible' : 'hidden';
   document.documentElement.classList.toggle('hero-transition-enabled', shouldAnimate);
   if (shouldAnimate) {
+    document.documentElement.style.setProperty('--hero-duration', `${duration}ms`);
+    document.documentElement.style.setProperty('--hero-easing', easing);
     heroTransitionTimer = setTimeout(() => {
       heroTransitioning = false;
       if (heroProgress >= 1) splash.style.visibility = 'hidden';
@@ -244,14 +248,13 @@ function setHeroProgress(value, animate = false) {
         element.style.pointerEvents = heroProgress >= 1 ? '' : 'none';
         if (heroProgress === 0) element.style.visibility = 'hidden';
       });
-    }, HERO_TRANSITION_MS + 50);
+    }, duration + 50);
   }
   heroProgress = nextProgress;
   document.documentElement.style.setProperty('--hero-progress', heroProgress);
   document.documentElement.style.setProperty('--hero-shadow-white', heroProgress * 0.06);
   document.documentElement.style.setProperty('--hero-shadow-black', heroProgress * 0.12);
-  const travel = Math.max(0, splash.clientHeight - siteHeader.getBoundingClientRect().height);
-  splash.style.setProperty('--hero-offset', `${-travel * heroProgress}px`);
+  splash.style.setProperty('--hero-offset', `${-heroTravel() * heroProgress}px`);
   splash.classList.toggle('collapsed', heroProgress >= 1);
   document.body.classList.toggle('at-home', heroProgress < 1);
   siteHeader.querySelectorAll('.site-nav, .hamburger').forEach(element => {
@@ -261,40 +264,99 @@ function setHeroProgress(value, animate = false) {
   if (heroProgress >= 1) siteHeader.classList.remove('nav-open');
 }
 window.addEventListener('resize', () => {
-  const travel = Math.max(0, splash.clientHeight - siteHeader.getBoundingClientRect().height);
-  splash.style.setProperty('--hero-offset', `${-travel * heroProgress}px`);
+  splash.style.setProperty('--hero-offset', `${-heroTravel() * heroProgress}px`);
 });
 function heroAtBottom() { return splash.scrollTop + splash.clientHeight >= splash.scrollHeight - 2; }
-function adjustHeroProgress(delta) {
-  if (!location.hash && heroTransitioning) return true;
-  if (!location.hash && delta > 0 && heroProgress === 0 && heroAtBottom()) {
-    setHeroProgress(1, true);
-    return true;
-  }
-  if (!location.hash && delta < 0 && heroProgress === 1 && window.scrollY === 0) {
-    setHeroProgress(0, true);
-    return true;
-  }
-  return false;
+function heroPartway() { return heroProgress > 0 && heroProgress < 1; }
+// Would scrolling by delta move the hero, rather than the page?
+function heroTakes(delta) {
+  if (location.hash || !delta) return false;
+  return heroPartway() || (delta > 0 ? heroProgress === 0 && heroAtBottom() : heroProgress === 1 && window.scrollY <= 0);
 }
 
-window.addEventListener('wheel', e => {
-  let delta = e.deltaY;
-  if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) delta *= 16;
-  else if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) delta *= window.innerHeight;
-  if (adjustHeroProgress(delta)) e.preventDefault();
-}, {passive:false});
+let heroDirection = 1, heroBacktrack = 0;       // which way a drag will complete
+let heroSpeed = 0, heroDragTime = 0;            // px/ms
+function dragHero(delta, time) {
+  if (!heroPartway()) { heroDirection = Math.sign(delta); heroBacktrack = heroSpeed = 0; heroDragTime = time - 16; }
+  // A few pixels the other way, as a finger lifts, isn't a change of mind.
+  heroBacktrack = delta * heroDirection < 0 ? heroBacktrack + Math.abs(delta) : 0;
+  if (heroBacktrack >= 6) { heroDirection = -heroDirection; heroBacktrack = 0; }
+  heroSpeed = 0.6 * heroSpeed + 0.4 * Math.abs(delta) / Math.max(1, time - heroDragTime);
+  heroDragTime = time;
+  setHeroProgress(heroProgress + delta / Math.max(1, heroTravel()));
+}
+// Finish a drag at about the speed it was moving.
+function settleHero(direction = heroDirection) {
+  if (!heroPartway() || heroTransitioning) return;
+  const target = direction > 0 ? 1 : 0;
+  const remaining = Math.abs(target - heroProgress) * heroTravel();
+  const duration = Math.max(200, Math.min(HERO_TRANSITION_MS, 2.8 * remaining / Math.max(heroSpeed, 0.01)));
+  setHeroProgress(target, true, Math.round(duration), 'cubic-bezier(0.22,0.61,0.36,1)');
+}
+// Fingers resting on a trackpad and fingers gone look the same to a page, so a paused
+// drag waits this long, or until the pointer moves, before it completes.
+const HERO_PAUSE_MS = 1000;
+let heroPauseTimer = null, heroWheelTime = 0;
+window.addEventListener('mousemove', e => {
+  if (heroPauseTimer && (e.movementX || e.movementY) && e.timeStamp - heroWheelTime > 100) {
+    clearTimeout(heroPauseTimer); heroPauseTimer = null;
+    settleHero();
+  }
+}, {passive:true});
 
-let heroTouchY = null;
-window.addEventListener('touchstart', e => { heroTouchY = e.touches[0].clientY; }, {passive:true});
+import('/hero-gesture.js').then(({ WheelStream }) => {
+  const wheel = new WheelStream();
+  window.addEventListener('wheel', e => {
+    if (e.ctrlKey) return;                      // zoom
+    const deltaMode = e.deltaMode;              // read first: Firefox then reports a mouse wheel in lines
+    const delta = e.deltaY;
+    if (!delta || (!heroPartway() && Math.abs(e.deltaX) > Math.abs(delta))) return;
+    const { trackpad, coasting, swallowed } = wheel.feed({ deltaMode, deltaY: delta, wheelDeltaY: e.wheelDeltaY, timeStamp: e.timeStamp });
+    const claim = () => { if (e.cancelable) e.preventDefault(); };
+    if (!location.hash && (heroTransitioning || (trackpad && swallowed))) return claim();
+    if (!heroTakes(delta)) return;
+    claim();
+    clearTimeout(heroPauseTimer); heroPauseTimer = null;
+    if (!trackpad) {
+      if (heroPartway()) settleHero(delta); else setHeroProgress(delta > 0 ? 1 : 0, true);
+      return;
+    }
+    heroWheelTime = e.timeStamp;
+    dragHero(delta, e.timeStamp);
+    if (coasting) settleHero();
+    if (heroPartway()) heroPauseTimer = setTimeout(() => { heroPauseTimer = null; settleHero(); }, HERO_PAUSE_MS);
+    else wheel.swallow();
+  }, {passive:false});
+});
+
+const HERO_TOUCH_SLOP = 8;                      // px a tap may wander without moving the hero
+let heroTouchY = null, heroTouchSlop = 0;
+window.addEventListener('touchstart', e => {
+  heroTouchY = e.touches.length === 1 ? e.touches[0].clientY : null;
+  heroTouchSlop = 0;
+}, {passive:true});
 window.addEventListener('touchmove', e => {
   if (heroTouchY === null) return;
   const currentY = e.touches[0].clientY;
-  const scrollDelta = heroTouchY - currentY;
+  const delta = heroTouchY - currentY;
   heroTouchY = currentY;
-  if (adjustHeroProgress(scrollDelta)) e.preventDefault();
+  const claim = () => { if (e.cancelable) e.preventDefault(); };
+  if (!location.hash && heroTransitioning) return claim();
+  if (!heroTakes(delta)) { heroTouchSlop = 0; return; }
+  claim();
+  if (!heroPartway()) {
+    heroTouchSlop += Math.abs(delta);
+    if (heroTouchSlop < HERO_TOUCH_SLOP) return;
+  }
+  dragHero(delta, e.timeStamp);
 }, {passive:false});
-window.addEventListener('touchend', () => { heroTouchY = null; }, {passive:true});
+function endHeroTouch(e) {
+  if (e.touches.length) return;
+  heroTouchY = null;
+  settleHero();
+}
+window.addEventListener('touchend', endHeroTouch, {passive:true});
+window.addEventListener('touchcancel', endHeroTouch, {passive:true});
 function toggleNav() {
   const open = siteHeader.classList.toggle('nav-open');
   const h = document.getElementById('hamburgerBtn');
