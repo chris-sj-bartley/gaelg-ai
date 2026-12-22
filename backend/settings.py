@@ -12,7 +12,7 @@ class Settings:
     output_ttl_hours: float = 24
     cleanup_interval_minutes: float = 60
 
-    orry_release_dir: str = f"{_MODELS}/orry-0.2.0"
+    orry_release_dir: str = f"{_MODELS}/orry-0.4.0"
     orry_enabled: bool = True
     orry_threads: int = 1
     orry_warmup: bool = True
