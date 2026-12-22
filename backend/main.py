@@ -253,11 +253,11 @@ def _engine(request: Request, key: str, unavailable: str):
 
 class SynthesizeRequest(BaseModel):
     text: str
-    speed: float = 1.0  # synthesis speed multiplier; 1.0 = 100%, clamped to 0.5–1.5 (50–150%)
+    speed: float = 1.1  # synthesis speed multiplier; 1.1 = 110%, clamped to 0.5–1.5 (50–150%)
     x: Optional[List[int]] = None
     english_mask: Optional[List[float]] = None
     class Config:
-        json_schema_extra = {"example": {"text": "Fastyr mie, kys t'ou?", "speed": 1.0}}
+        json_schema_extra = {"example": {"text": "Fastyr mie, kys t'ou?", "speed": 1.1}}
 
 
 @router.get("/health")
