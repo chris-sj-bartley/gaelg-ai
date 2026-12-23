@@ -133,7 +133,7 @@ html.hero-transition-enabled #splashHero{transition:opacity var(--hero-duration)
 .hero-credit{position:absolute;right:1.25rem;top:calc(64px + var(--maintenance-height,0px) + 1rem);font-family:var(--mono);font-size:0.62rem;letter-spacing:0.06em;color:rgba(255,255,255,0.6);text-decoration:none;}
 .hero-credit:hover{color:#fff;}
 /* On wide screens the title is set in from the tool bar's edge */
-@media(min-width:861px){.hero-copy{padding-left:42px;}}
+@media(min-width:861px){.hero-copy{padding-left:84px;}}
 /* Narrower screens: 2×2 tool grid, tighter type, then a single column on very small phones. */
 @media(max-width:860px){
   .hero-tools{grid-template-columns:1fr 1fr;}
