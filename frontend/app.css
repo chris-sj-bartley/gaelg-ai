@@ -13,7 +13,8 @@
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html{scroll-behavior:smooth;overscroll-behavior-y:none;}
-body{font-family:var(--sans);background:var(--paper);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;padding-top:calc(64px + var(--maintenance-height,0px));}
+/* The body colour shows wherever a phone browser reveals the edge beyond the page, so it matches the footer */
+body{font-family:var(--sans);background:var(--accent);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;padding-top:calc(64px + var(--maintenance-height,0px));}
 
 /* Fixed, with body padded by its 64px height. Over the hero the header is transparent
    (just the wordmark and language switch on the photo); it turns solid green as the
@@ -131,6 +132,8 @@ html.hero-transition-enabled #splashHero{transition:opacity var(--hero-duration)
 .hero-tool small{font-family:var(--mono);font-size:0.68rem;letter-spacing:0.06em;color:rgba(255,255,255,0.8);white-space:nowrap;}
 .hero-credit{position:absolute;right:1.25rem;top:calc(64px + var(--maintenance-height,0px) + 1rem);font-family:var(--mono);font-size:0.62rem;letter-spacing:0.06em;color:rgba(255,255,255,0.6);text-decoration:none;}
 .hero-credit:hover{color:#fff;}
+/* On wide screens the title lines up with the tool bar's first icon rather than its edge */
+@media(min-width:861px){.hero-copy{padding-left:calc(1.25rem + 1px);}}
 /* Narrower screens: 2×2 tool grid, tighter type, then a single column on very small phones. */
 @media(max-width:860px){
   .hero-tools{grid-template-columns:1fr 1fr;}
