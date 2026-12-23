@@ -39,7 +39,7 @@ function recFile(rec, chunks){
 }
 
 function createMicrophoneRecorder(button, {onRecorded, onStatus, onError, onState, maxSeconds=30}) {
-  let recorder = null, chunks = [], timer = null;
+  let recorder = null, chunks = [], timer = null, limit = null;
   function stop() { if (recorder?.state === 'recording') recorder.stop(); }
   button.addEventListener('click', async () => {
     if (recorder?.state === 'recording') { stop(); return; }
@@ -50,6 +50,7 @@ function createMicrophoneRecorder(button, {onRecorded, onStatus, onError, onStat
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       recorder.onstop = async () => {
         clearInterval(timer);
+        clearTimeout(limit);
         stream.getTracks().forEach(track => track.stop());
         button.classList.remove('recording');
         onState?.(false);
@@ -65,8 +66,9 @@ function createMicrophoneRecorder(button, {onRecorded, onStatus, onError, onStat
       timer = setInterval(() => {
         seconds++;
         onStatus?.(seconds, maxSeconds);
-        if (seconds >= maxSeconds) stop();
       }, 1000);
+      // Half a second early, so a full-length recording is never over the server's limit
+      limit = setTimeout(stop, maxSeconds * 1000 - 500);
     } catch (error) { onError(error); }
   });
   return { stop };
@@ -797,7 +799,8 @@ recordBtn.addEventListener('click', () => { asrFile = null; clearAsrFile(); });
 createMicrophoneRecorder(recordBtn, {
   onRecorded(file) {
     setRecording(false);
-    checkDurationAndSet(file, ok => { if (!ok) recordStatus.textContent = ''; });
+    // No length check: the recorder stops itself, and Chrome gives a fresh recording's duration as Infinity
+    setAsrFile(file);
   },
   onStatus(seconds) {
     const left = 30 - seconds;
