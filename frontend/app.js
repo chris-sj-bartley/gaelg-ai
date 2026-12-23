@@ -78,7 +78,6 @@ let currentLang = 'en';
 const T = {
   en: {
     'hero.h1':            'AI tools for the<br><em>Manx language</em>',
-    'hero.p':             'Speech synthesis, recognition, and translation, built to help preserve and promote Gaelg in the digital age.',
     'tab.home':           'Home',
     'tab.tools':          'Tools',
     'tab.speak':          'Speak',
@@ -94,7 +93,7 @@ const T = {
     'blog.notfound':      'That post could not be found.',
     'blog.back':          'All posts',
     'sec.feedback.h2':    'Feedback',
-    'sec.feedback.p':     "Tell me what works, what doesn't, or what you'd like to see next. The form is <strong>completely anonymous</strong>. Nothing about you is sent unless you write it in the message. Keep an eye on the <a href='#blog' style='color:var(--orange-mid);text-decoration:underline;text-underline-offset:2px;'>Blog</a> for fixes and updates.",
+    'sec.feedback.p':     "Tell me what works, what doesn't, or what you'd like to see next. The form is <strong>completely anonymous</strong>. Nothing about you is sent unless you write it in the message. Keep an eye on the <a href='#blog'>Blog</a> for fixes and updates.",
     'lbl.feedback.topic': 'Topic',
     'placeholder.feedback': 'Write your feedback here…',
     'btn.feedback':       'Send feedback',
@@ -105,11 +104,10 @@ const T = {
     'sec.speak.h2':       'Text to Speech',
     'sec.speak.p':        'Type or paste Manx text and listen to it spoken aloud. Due to compute constraints, text is limited to <strong>500 characters</strong>.',
     'sec.listen.h2':      'Automatic Speech Recognition',
-    'sec.listen.p':       'Upload a Manx audio file or record directly, then transcribe. Due to compute constraints, clips must be <strong>30 seconds or under</strong>. For longer files or projects, <a href="#" onclick="switchTab(\'about\');return false;" style="color:var(--orange-mid);text-decoration:underline;text-underline-offset:2px;">please get in touch</a>.',
+    'sec.listen.p':       'Upload a Manx audio file or record directly, then transcribe. Due to compute constraints, clips must be <strong>30 seconds or under</strong>. For longer files or projects, <a href="#" onclick="switchTab(\'about\');return false;">please get in touch</a>.',
     'sec.translate.h2':   'Translation',
     'sec.translate.p':    'Translate between Manx and English. Due to compute constraints, text is limited to <strong>500 characters</strong>.',
     'sec.about.h2':       'Home',
-    'card.voice':         'Manx Voice',
     'lbl.speed':          'Speed',
     'placeholder.speak':  "Enter Manx text to synthesise\u2026",
     'btn.synth':          'Synthesise',
@@ -133,7 +131,7 @@ const T = {
     'lbl.transcription':  'Transcription',
     'placeholder.translate': 'Enter text or record your voice to translate\u2026',
     'output.translate':   'Translation will appear here\u2026',
-    'translate.disclaimer': 'This translation likely contains errors. To request an official translation, <a href="https://www.learnmanx.com/resources/translations/" target="_blank" rel="noopener" style="color:var(--orange-mid);text-decoration:underline;text-underline-offset:2px;">click here</a>.',
+    'translate.disclaimer': 'This translation likely contains errors. To request an official translation, <a href="https://www.learnmanx.com/resources/translations/" target="_blank" rel="noopener">click here</a>.',
     'btn.translate':      'Translate',
     'btn.translate.loading': 'Translating\u2026',
     'js.lbl.output':      'Synthesised Voice',
@@ -605,8 +603,8 @@ routeFromHash();
     return `<li class="pub-item">${authors}${year}. <em>${title}</em>.${venue?' '+venue+'.':''}${link?'<br>'+link:''}</li>`;
   }
   fetch('/static/publications.bib').then(r=>{ if(!r.ok) throw 0; return r.text(); })
-    .then(src=>{ const e=parseBib(src); list.innerHTML = e.length ? e.map(fmt).join('') : '<li class="pub-item" style="color:#a09585;">No publications yet.</li>'; })
-    .catch(()=>{ list.innerHTML='<li class="pub-item" style="color:#a09585;">Publications could not be loaded.</li>'; });
+    .then(src=>{ const e=parseBib(src); list.innerHTML = e.length ? e.map(fmt).join('') : '<li class="pub-item">No publications yet.</li>'; })
+    .catch(()=>{ list.innerHTML='<li class="pub-item">Publications could not be loaded.</li>'; });
 })();
 
 const textInput=document.getElementById('textInput'), charCount=document.getElementById('charCount');
@@ -636,7 +634,6 @@ function clearInlineToolError(element) {
   element.style.fontStyle = '';
 }
 
-const speedSlider=document.getElementById('speedSlider');
 const SPEED_SETTINGS = [
   {label:'Slowest', percent:50},
   {label:'Slow', percent:75},
@@ -644,12 +641,7 @@ const SPEED_SETTINGS = [
   {label:'Fast', percent:130},
   {label:'Fastest', percent:150},
 ];
-function selectedSpeed() { return SPEED_SETTINGS[Number(speedSlider?.value) || 0] || SPEED_SETTINGS[2]; }
-function updateSpeedDisplay() {
-  speedSlider.setAttribute('aria-valuetext', selectedSpeed().label);
-  speedSlider.style.setProperty('--chosen', speedSlider.value / speedSlider.max);
-}
-if(speedSlider) speedSlider.addEventListener('input', updateSpeedDisplay);
+function selectedSpeed() { return SPEED_SETTINGS[document.querySelector('input[name="speed"]:checked').value]; }
 
 synthBtn.addEventListener('click', async () => {
   const text = textInput.value.trim();
@@ -658,7 +650,7 @@ synthBtn.addEventListener('click', async () => {
   hideResult();
   await withSpin(async () => {
     try {
-      const speed = speedSlider ? selectedSpeed().percent/100 : 1.1;
+      const speed = selectedSpeed().percent/100;
       let payload = {text, speed};
       const releaseCheck = await fetch(`${API_BASE}/orry/normaliser/normalise.mjs`);
       if (releaseCheck.ok) {
@@ -681,11 +673,10 @@ function showAudio(url,filename) {
   const audioUrl=`${API_BASE}${url}`;
   resultBody.innerHTML=`
     <div class="waveform-wrap" id="playerWrap">
-      <button id="playPauseBtn" style="background:none;border:none;cursor:pointer;color:var(--orange-mid);font-size:1.3rem;flex-shrink:0;padding:0 0.25rem;" title="Play / Pause">▶</button>
-      <span id="curTime" style="font-family:var(--mono);font-size:0.67rem;color:#a09585;min-width:3em;">0:00</span>
-      <input id="seekBar" type="range" min="0" max="100" value="0" step="0.1"
-        style="flex:1;accent-color:var(--orange-mid);cursor:pointer;height:4px;" />
-      <span id="durTime" style="font-family:var(--mono);font-size:0.67rem;color:#a09585;min-width:3em;text-align:right;">—</span>
+      <button id="playPauseBtn" title="Play / Pause">▶</button>
+      <span id="curTime">0:00</span>
+      <input id="seekBar" type="range" min="0" max="100" value="0" step="0.1" aria-label="Position" />
+      <span id="durTime">—</span>
     </div>
     <div class="audio-actions">
       <span class="audio-meta">${escHtml(filename)}</span>
@@ -837,7 +828,7 @@ document.getElementById('transcribeBtn').addEventListener('click', async () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || t('js.err.transcribe'));
       rc.className='result-card visible'; rc.style.display='';
-      rb.innerHTML=`<button type="button" id="copyTranscript" class="copy-btn" title="Copy text"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg></button><p style="font-family:var(--sans);font-size:1rem;font-weight:300;line-height:1.7;padding-right:1.8rem;">${escHtml(data.transcript)}</p><div style="margin-top:0.9rem;text-align:right;"><a class="fb-link" href="#feedback" onclick="goToFeedback('Listen (speech recognition)');return false;">${t('js.feedback.link')}</a></div>`;
+      rb.innerHTML=`<button type="button" id="copyTranscript" class="copy-btn" title="Copy text"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg></button><p style="font-family:var(--sans);font-size:1rem;line-height:1.7;padding-right:1.8rem;">${escHtml(data.transcript)}</p><div style="margin-top:0.9rem;text-align:right;"><a class="fb-link" href="#feedback" onclick="goToFeedback('Listen (speech recognition)');return false;">${t('js.feedback.link')}</a></div>`;
       const copyBtn=document.getElementById('copyTranscript');
       copyBtn.addEventListener('click',()=>{ navigator.clipboard.writeText(data.transcript).then(()=>{ copyBtn.classList.add('copied'); setTimeout(()=>copyBtn.classList.remove('copied'),1200); }).catch(()=>{}); });
       revealResult(rc);
@@ -960,7 +951,7 @@ function goToFeedback(topic) {
       if(!res.ok) throw new Error(data.detail||t('js.feedback.fail'));
       input.value=''; count.textContent='0 / 4000'; count.classList.remove('warn');
       rc.className='result-card visible'; rc.style.display='';
-      rb.innerHTML=`<p style="font-size:0.97rem;font-weight:300;line-height:1.7;">✅ ${t('js.feedback.sent')}</p>`;
+      rb.innerHTML=`<p style="font-size:0.97rem;line-height:1.7;">✅ ${t('js.feedback.sent')}</p>`;
     } catch(err) {
       renderToolError(rc, rb, err.message||t('js.feedback.fail'));
     }
@@ -1001,13 +992,11 @@ function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replac
     if (!f) return;
     tsFile = f;
     fileNameEl.textContent = f.name;
-    fileNameEl.style.color = 'var(--orange-mid)';
     clearBtn.style.display = '';
   }
   function clearFile(){
     tsFile = null; fileInput.value = '';
     fileNameEl.textContent = DEFAULT_NAME;
-    fileNameEl.style.color = '#a09585';
     clearBtn.style.display = 'none';
   }
   function showResult(html, isError){
@@ -1035,17 +1024,17 @@ function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replac
     } else {
       msg = 'Aligning your recording… this can take a few minutes for long audio. You can leave this tab open.';
     }
-    showResult(`<div style="display:flex;align-items:center;gap:0.8rem;"><span class="spinner" style="display:inline-block;position:static;"></span><span style="font-family:var(--sans);font-size:0.95rem;font-weight:300;">${escHtml(msg)}</span></div>`, false);
+    showResult(`<div style="display:flex;align-items:center;gap:0.8rem;"><span class="spinner" style="display:inline-block;position:static;"></span><span style="font-family:var(--sans);font-size:0.95rem;">${escHtml(msg)}</span></div>`, false);
   }
 
   function renderDone(id, results){
     const links = results.map(k =>
-      `<a class="ts-dl" href="${API_BASE}/timestamp/${id}/result?format=${k}" download style="display:inline-block;border:1.5px solid var(--orange-rule);border-radius:8px;padding:0.5rem 0.9rem;font-family:var(--mono);font-size:0.72rem;color:var(--orange-mid);text-decoration:none;transition:background 0.18s,border-color 0.18s;" onmouseover="this.style.background='var(--orange-pale)';this.style.borderColor='var(--orange-mid)';" onmouseout="this.style.background='';this.style.borderColor='var(--orange-rule)';">↓ ${escHtml(FORMAT_LABELS[k]||k)}</a>`
+      `<a class="ts-dl" href="${API_BASE}/timestamp/${id}/result?format=${k}" download>↓ ${escHtml(FORMAT_LABELS[k]||k)}</a>`
     ).join('');
     showResult(
-      `<p style="font-family:var(--sans);font-size:1rem;font-weight:300;line-height:1.6;margin-bottom:0.9rem;">Alignment complete. Download your timestamps:</p>`+
+      `<p style="font-family:var(--sans);font-size:1rem;line-height:1.6;margin-bottom:0.9rem;">Alignment complete. Download your timestamps:</p>`+
       `<div style="display:flex;flex-wrap:wrap;gap:0.55rem;">${links}</div>`+
-      `<p style="font-family:var(--sans);font-size:0.8rem;font-weight:300;color:#8a6040;line-height:1.55;margin-top:1rem;">CSV rows carry a <em>status</em> column (aligned / interpolated / unaligned). SRT files are subtitles; TXT files are Audacity label tracks. Files are kept for 24 hours.</p>`+
+      `<p style="font-family:var(--sans);font-size:0.9rem;color:var(--muted);line-height:1.55;margin-top:1rem;">CSV rows carry a <em>status</em> column (aligned / interpolated / unaligned). SRT files are subtitles; TXT files are Audacity label tracks. Files are kept for 24 hours.</p>`+
       `<div style="margin-top:0.9rem;text-align:right;"><a class="fb-link" href="#feedback" onclick="goToFeedback('Timestamp (forced alignment)');return false;">${t('js.feedback.link')}</a></div>`,
       false
     );
@@ -1085,7 +1074,7 @@ function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replac
     }
     stopPolling();
     setLoading(submitBtn, true);
-    showResult(`<div style="display:flex;align-items:center;gap:0.8rem;"><span class="spinner" style="display:inline-block;position:static;"></span><span style="font-family:var(--sans);font-size:0.95rem;font-weight:300;">Uploading…</span></div>`, false);
+    showResult(`<div style="display:flex;align-items:center;gap:0.8rem;"><span class="spinner" style="display:inline-block;position:static;"></span><span style="font-family:var(--sans);font-size:0.95rem;">Uploading…</span></div>`, false);
     try {
       const form = new FormData();
       form.append('audio', tsFile, tsFile.name);
