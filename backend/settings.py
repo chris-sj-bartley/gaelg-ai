@@ -21,7 +21,8 @@ class Settings:
     whisper_ckpt: Path = Path(f"{_MODELS}/whisper/save/CKPT+2026-03-21+19-13-49+00")
     whisper_hub: Path = Path(f"{_MODELS}/whisper/save")
     whisper_device: str = "cuda:1"
-    nllb_checkpoints: Path = Path(f"{_MODELS}/nllb")
+    nllb_checkpoints: Path = Path(f"{_MODELS}/nllb")  # the previous model, kept for switching back
+    nllb_package: Path = Path(f"{_MODELS}/manx_mt_r7")
     nllb_device: str = "cuda:0"
     hf_home: str = "/exp/exp1/acp24csb/hf_cache"
 
@@ -54,6 +55,7 @@ class Settings:
             whisper_hub=get("WHISPER_HUB", d.whisper_hub, Path),
             whisper_device=get("WHISPER_DEVICE", d.whisper_device),
             nllb_checkpoints=get("NLLB_CHECKPOINTS", d.nllb_checkpoints, Path),
+            nllb_package=get("NLLB_PACKAGE", d.nllb_package, Path),
             nllb_device=get("NLLB_DEVICE", d.nllb_device),
             hf_home=get("HF_HOME", d.hf_home),
             synthesize_timeout=get("SYNTHESIZE_TIMEOUT_SECONDS", d.synthesize_timeout, float),
