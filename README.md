@@ -10,7 +10,7 @@ A web platform for Manx Gaelic (Gaelg) language technology, providing speech syn
 
 - **TTS — Text-to-Speech**: Synthesises Manx text with Orry (Normaliser + Matcha-TTS + Vocos) on CPU; Orry is the only voice and also reads English spans (see `docs/adr/0003-orry-is-the-only-voice.md`).
 - **ASR — Automatic Speech Recognition**: Transcribes spoken Manx Gaelic with a fine-tuned Whisper large-v3 model; English uses stock Whisper.
-- **MT — Machine Translation**: Translates between Manx Gaelic and English using NLLB-200 distilled 600M (both directions).
+- **MT — Machine Translation**: Translates between Manx Gaelic and English using R7, a fine-tuned NLLB model (both directions; CC-BY-NC 4.0, non-commercial use only).
 - **Timestamping**: Aligns a Manx recording with its transcript to word or phrase level (runs as a subprocess job).
 
 ## Architecture
@@ -19,7 +19,7 @@ A web platform for Manx Gaelic (Gaelg) language technology, providing speech syn
 |---|---|---|
 | TTS | Orry: Matcha-TTS + Vocos ONNX | CPU |
 | ASR | Whisper large-v3 (fine-tuned Manx; stock English) | `cuda:1` |
-| MT | NLLB-200 distilled 600M | `cuda:0` |
+| MT | R7 (fine-tuned NLLB, float16) | `cuda:0` |
 
 The backend is a FastAPI application served by Uvicorn as a user-level systemd service (`manx-tts`). The frontend in `frontend/` is the source of truth for the public site; `scripts/deploy-frontend.sh` syncs it to the nginx proxy that serves gaelgai.im.
 
